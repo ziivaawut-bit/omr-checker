@@ -2,190 +2,351 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="OMR Checker">
-<title>OMR Checker — ตรวจกระดาษคำตอบ</title>
+<title>OMR Checker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; padding: 0; height: 100%; }
+html, body { margin: 0; padding: 0; min-height: 100%; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Thai', sans-serif;
-  background: #f3f4f6; color: #111827; -webkit-font-smoothing: antialiased;
+  background: #f3f4f6; color: #111827;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
 }
 #app { min-height: 100vh; }
-.screen { padding: 16px; max-width: 720px; margin: 0 auto; padding-bottom: 120px; }
+.screen { padding: 16px; max-width: 720px; margin: 0 auto; padding-bottom: 140px; }
 .header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding-top: 8px; }
-.header h1 { font-size: 22px; margin: 0; flex: 1; }
-.header .back { background: none; border: none; font-size: 16px; color: #2563eb; cursor: pointer; padding: 8px; }
-.subtitle { color: #6b7280; font-size: 14px; margin: 4px 0 0 0; }
-.menu { display: flex; flex-direction: column; gap: 12px; }
+.header h1 { font-size: 20px; margin: 0; flex: 1; }
+.header .back { background: none; border: none; font-size: 15px; color: #2563eb; cursor: pointer; padding: 8px 12px 8px 0; font-weight: 600; }
+.subtitle { color: #6b7280; font-size: 13px; margin: 2px 0 0 0; }
 .menu-btn {
   display: flex; align-items: center; gap: 12px; padding: 16px; border: none;
   border-radius: 16px; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  text-align: left; cursor: pointer; font-size: 16px; width: 100%;
-  transition: transform 0.1s, box-shadow 0.1s;
+  text-align: left; cursor: pointer; font-size: 15px; width: 100%;
+  transition: transform 0.1s;
 }
 .menu-btn:active { transform: scale(0.98); }
 .menu-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .menu-btn.primary { background: #2563eb; color: white; }
-.menu-btn .icon { font-size: 32px; }
-.menu-btn .label { font-weight: 600; flex: 1; }
-.menu-btn .desc { font-size: 12px; color: #6b7280; display: block; margin-top: 2px; }
-.menu-btn.primary .desc { color: rgba(255,255,255,0.8); }
-.menu-btn .icon, .menu-btn .label, .menu-btn .desc { }
+.menu-btn .icon { font-size: 28px; }
 .menu-btn > div { display: flex; flex-direction: column; text-align: left; flex: 1; }
-.settings { margin-top: 32px; background: white; padding: 16px; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-.settings h2 { font-size: 16px; margin: 0 0 12px 0; }
-.settings label { display: block; margin-bottom: 12px; font-size: 14px; color: #374151; }
-.settings select { width: 100%; margin-top: 4px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; background: white; }
+.menu-btn .label { font-weight: 600; }
+.menu-btn .desc { font-size: 12px; color: #6b7280; margin-top: 2px; }
+.menu-btn.primary .desc { color: rgba(255,255,255,0.85); }
+
+.subject-card {
+  background: white; border-radius: 16px; padding: 16px; margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: pointer;
+  transition: transform 0.1s;
+}
+.subject-card:active { transform: scale(0.98); }
+.subject-card .name { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+.subject-card .grade { display: inline-block; background: #eff6ff; color: #2563eb; font-size: 12px; padding: 2px 8px; border-radius: 8px; margin-right: 6px; }
+.subject-card .meta { font-size: 12px; color: #6b7280; margin-top: 8px; }
+.subject-card .progress { font-size: 12px; color: #059669; margin-top: 4px; }
+.subject-card .progress.incomplete { color: #d97706; }
+
+.form-field { margin-bottom: 16px; }
+.form-field label { display: block; font-size: 14px; color: #374151; margin-bottom: 6px; font-weight: 500; }
+.form-field input, .form-field select {
+  width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 10px;
+  font-size: 15px; background: white; font-family: inherit;
+}
+.form-field .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
+
 .camera-area { position: relative; background: black; border-radius: 16px; overflow: hidden; margin-bottom: 16px; aspect-ratio: 3/4; }
 .camera-area video { width: 100%; height: 100%; object-fit: cover; }
-.guide-overlay { position: absolute; inset: 16px; border: 3px dashed rgba(255,255,255,0.7); border-radius: 12px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px; pointer-events: none; }
-.guide-text { color: white; background: rgba(0,0,0,0.6); padding: 8px 16px; border-radius: 20px; font-size: 14px; }
-.camera-controls { display: flex; flex-direction: column; gap: 12px; }
-.btn-primary, .btn-secondary {
-  width: 100%; padding: 14px; border-radius: 12px; font-size: 16px; font-weight: 600;
+.guide-overlay { position: absolute; inset: 20px; border: 3px dashed rgba(255,255,255,0.7); border-radius: 12px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px; pointer-events: none; }
+.guide-text { color: white; background: rgba(0,0,0,0.6); padding: 8px 16px; border-radius: 20px; font-size: 13px; text-align: center; }
+
+.btn-primary, .btn-secondary, .btn-danger {
+  width: 100%; padding: 14px; border-radius: 12px; font-size: 15px; font-weight: 600;
   cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .btn-primary { background: #2563eb; color: white; }
 .btn-primary:disabled { opacity: 0.5; }
 .btn-secondary { background: white; color: #2563eb; border: 1px solid #2563eb; }
+.btn-danger { background: white; color: #dc2626; border: 1px solid #dc2626; }
+
+.stack { display: flex; flex-direction: column; gap: 12px; }
+
 .processing { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; z-index: 100; }
 .processing.hidden { display: none; }
 .spinner { width: 48px; height: 48px; border: 4px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 16px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.answer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-bottom: 16px; }
-.answer-cell { background: white; border-radius: 10px; padding: 10px 6px; text-align: center; cursor: pointer; border: 2px solid transparent; transition: transform 0.1s; }
+
+.answer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.answer-cell { background: white; border-radius: 10px; padding: 8px 4px; text-align: center; cursor: pointer; border: 2px solid transparent; transition: transform 0.1s; }
 .answer-cell:active { transform: scale(0.95); }
 .answer-cell.low-conf { background: #fef3c7; border-color: #f59e0b; }
-.answer-cell .q-num { font-size: 12px; color: #6b7280; }
-.answer-cell .q-choice { font-size: 22px; font-weight: 700; color: #2563eb; margin: 2px 0; }
-.answer-cell .q-conf { font-size: 10px; color: #9ca3af; }
-.review-summary { background: #eff6ff; padding: 12px; border-radius: 10px; font-size: 14px; color: #1e40af; margin-bottom: 16px; }
+.answer-cell .q-num { font-size: 11px; color: #6b7280; }
+.answer-cell .q-choice { font-size: 17px; font-weight: 700; color: #2563eb; margin: 2px 0; }
+.answer-cell .q-conf { font-size: 9px; color: #9ca3af; }
+
+.review-summary { background: #eff6ff; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: #1e40af; margin-bottom: 14px; }
 .review-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
-.result-summary { background: white; border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-.score-display { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-bottom: 16px; }
-.score-num { font-size: 56px; font-weight: 800; color: #2563eb; }
-.score-total { font-size: 24px; color: #6b7280; }
-.result-stats { display: flex; gap: 8px; justify-content: center; }
-.stat { padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+
+.result-summary { background: white; border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.score-display { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-bottom: 12px; }
+.score-num { font-size: 48px; font-weight: 800; color: #2563eb; }
+.score-total { font-size: 20px; color: #6b7280; }
+.result-stats { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.stat { padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .stat.correct { background: #d1fae5; color: #065f46; }
 .stat.wrong { background: #fee2e2; color: #991b1b; }
 .stat.blank { background: #f3f4f6; color: #4b5563; }
+
 .details { background: white; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
-.detail-row { display: grid; grid-template-columns: 60px 1fr 1fr 30px; padding: 12px; border-bottom: 1px solid #f3f4f6; font-size: 14px; align-items: center; gap: 8px; }
+.detail-row { display: grid; grid-template-columns: 50px 1fr 1fr 28px; padding: 10px 12px; border-bottom: 1px solid #f3f4f6; font-size: 13px; align-items: center; gap: 6px; }
 .detail-row.correct { background: #f0fdf4; }
 .detail-row.wrong { background: #fef2f2; }
-.detail-row .q-num { font-weight: 600; color: #374151; }
-.detail-row .mark { font-size: 18px; text-align: right; }
+.detail-row.blank { background: #f9fafb; }
+.detail-row .mark { font-size: 16px; text-align: right; }
 .detail-row.correct .mark { color: #059669; }
 .detail-row.wrong .mark { color: #dc2626; }
-.key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; margin-bottom: 16px; }
-.key-cell { background: white; padding: 12px; border-radius: 10px; text-align: center; cursor: pointer; font-weight: 600; font-size: 15px; border: 2px solid #e5e7eb; }
+
+.key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.key-cell { background: white; padding: 10px 6px; border-radius: 10px; text-align: center; cursor: pointer; font-weight: 600; font-size: 14px; border: 2px solid #e5e7eb; }
 .key-cell:active { transform: scale(0.95); }
-.key-cell.has-answer { border-color: #2563eb; color: #2563eb; }
-.key-info { background: #eff6ff; padding: 12px; border-radius: 10px; font-size: 14px; color: #1e40af; margin-bottom: 16px; }
-.history-row { background: white; padding: 16px; border-radius: 12px; margin-bottom: 8px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-.history-row:active { transform: scale(0.98); }
+.key-cell.has-answer { border-color: #2563eb; color: #2563eb; background: #eff6ff; }
+.key-cell.partial { border-color: #f59e0b; color: #92400e; background: #fef3c7; }
+
+.key-info { background: #eff6ff; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: #1e40af; margin-bottom: 14px; }
 .empty { text-align: center; color: #9ca3af; padding: 40px 16px; }
-.info-box { background: #fef3c7; padding: 12px; border-radius: 10px; font-size: 13px; color: #92400e; margin: 12px 0; }
-.info { color: #6b7280; font-size: 14px; margin: 12px 0; }
-.history-detail-row { display: grid; grid-template-columns: 60px 1fr 1fr 30px; padding: 8px 12px; border-bottom: 1px solid #f3f4f6; font-size: 13px; align-items: center; }
-.history-detail-row.correct { background: #f0fdf4; }
-.history-detail-row.wrong { background: #fef2f2; }
+.empty .icon { font-size: 56px; margin-bottom: 12px; }
+.empty .title { font-size: 16px; color: #4b5563; margin-bottom: 8px; font-weight: 600; }
+.info-box { background: #fef3c7; padding: 12px; border-radius: 10px; font-size: 12px; color: #92400e; margin: 12px 0; line-height: 1.6; }
+.info-box strong { color: #78350f; }
+
+.history-row { background: white; padding: 14px; border-radius: 12px; margin-bottom: 8px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.history-row:active { transform: scale(0.98); }
+.history-row .h-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+.history-row .h-meta { font-size: 12px; color: #6b7280; }
+.history-row .h-score { font-size: 14px; font-weight: 700; color: #2563eb; margin-top: 4px; }
+
+.image-preview-container {
+  background: white; border-radius: 12px; padding: 12px; margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08); text-align: center;
+}
+.image-preview-container img { max-width: 100%; border-radius: 8px; }
+.image-preview-container .caption { font-size: 12px; color: #6b7280; margin-top: 8px; }
+.legend { display: flex; justify-content: center; gap: 16px; margin-top: 8px; font-size: 11px; flex-wrap: wrap; }
+.legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+.modal.hidden { display: none; }
+.modal-content { background: white; border-radius: 16px; padding: 20px; max-width: 380px; width: 100%; max-height: 85vh; overflow-y: auto; }
+.modal-content h3 { margin: 0 0 8px 0; font-size: 17px; }
+.modal-content p { font-size: 13px; color: #6b7280; margin: 0 0 16px 0; }
+.modal-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.modal-choice { padding: 14px 8px; border: 2px solid #e5e7eb; border-radius: 12px; background: white; font-size: 16px; font-weight: 700; cursor: pointer; color: #374151; }
+.modal-choice.selected { border-color: #2563eb; background: #2563eb; color: white; }
+.modal-actions { display: flex; gap: 8px; }
+.modal-actions button { flex: 1; padding: 12px; }
+
 .install-banner {
   position: fixed; bottom: 16px; left: 16px; right: 16px; max-width: 688px; margin: 0 auto;
-  background: #1f2937; color: white; padding: 16px; border-radius: 12px;
+  background: #1f2937; color: white; padding: 14px; border-radius: 12px;
   display: none; align-items: center; gap: 12px; z-index: 50;
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
 }
 .install-banner.show { display: flex; }
-.install-banner button { background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+.install-banner button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
 .install-banner .close { background: transparent; color: #9ca3af; padding: 4px 8px; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="installBanner" class="install-banner">
-  <span style="flex:1;font-size:14px;">ติดตั้งแอปเพื่อใช้งานออฟไลน์?</span>
+  <span style="flex:1;font-size:13px;">ติดตั้งแอปเพื่อใช้งานออฟไลน์?</span>
   <button onclick="installApp()">ติดตั้ง</button>
   <button class="close" onclick="closeInstallBanner()">✕</button>
 </div>
+<div id="modal" class="modal hidden"><div class="modal-content" id="modalContent"></div></div>
+
 <script>
 'use strict';
 
 // ==================== STATE ====================
 const state = {
   screen: 'home',
-  questionCount: 60,
-  choiceCount: 5,
-  answerKey: null,
+  subjects: [],
+  currentSubjectId: null,
+  editingSubject: null,
   currentAnswers: null,
   currentResult: null,
+  currentImageData: null,
   history: [],
   historyDetail: null,
+  studentName: '',
 };
 
-const STORAGE_KEY = 'omr-checker-v1';
+const STORAGE_KEY = 'omr-checker-v2';
+
+function genId() {
+  return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+function getCurrentSubject() {
+  return state.subjects.find(s => s.id === state.currentSubjectId) || null;
+}
 
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if (s.questionCount) state.questionCount = s.questionCount;
-    if (s.choiceCount) state.choiceCount = s.choiceCount;
-    if (s.answerKey) state.answerKey = s.answerKey;
-    if (s.history) state.history = s.history;
+    if (Array.isArray(s.subjects)) state.subjects = s.subjects;
+    if (Array.isArray(s.history)) state.history = s.history;
   } catch (e) {}
+  // migration from v1
+  if (state.subjects.length === 0) {
+    try {
+      const v1 = JSON.parse(localStorage.getItem('omr-checker-v1') || '{}');
+      if (v1.answerKey && v1.answerKey.length) {
+        const subj = createDefaultSubject();
+        subj.questionCount = v1.questionCount || 60;
+        subj.choiceCount = v1.choiceCount || 5;
+        subj.answerKey = v1.answerKey.map(c => c === null || c === undefined ? [] : [c]);
+        subj.answerKey = resizeKey(subj.answerKey, subj.questionCount);
+        subj.name = 'วิชาจากเวอร์ชันก่อน';
+        state.subjects.push(subj);
+        if (Array.isArray(v1.history)) state.history = v1.history;
+      }
+    } catch (e) {}
+  }
 }
 
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      questionCount: state.questionCount,
-      choiceCount: state.choiceCount,
-      answerKey: state.answerKey,
-      history: state.history.slice(-100),
+      subjects: state.subjects,
+      history: state.history.slice(-200),
     }));
   } catch (e) {}
+}
+
+function saveSubject() { saveState(); }
+
+// ==================== SUBJECT HELPERS ====================
+function createDefaultSubject() {
+  return {
+    id: genId(),
+    name: '',
+    grade: '',
+    questionCount: 40,
+    choiceCount: 5,
+    choiceLabels: 'A-E',
+    multiMark: 0,
+    pointsPerQuestion: 1.0,
+    answerKey: initAnswerKey(40),
+    createdAt: Date.now(),
+  };
+}
+
+function initAnswerKey(qCount) {
+  return Array.from({ length: qCount }, () => []);
+}
+
+function resizeKey(key, newLen) {
+  if (key.length === newLen) return key;
+  if (key.length < newLen) {
+    return [...key, ...Array.from({ length: newLen - key.length }, () => [])];
+  }
+  return key.slice(0, newLen);
+}
+
+function cleanKey(key, choiceCount) {
+  return key.map(arr => arr.filter(c => c < choiceCount));
+}
+
+function trimKeyToMultiMark(key, multiMark) {
+  const n = multiMark === 0 ? 1 : multiMark;
+  return key.map(arr => arr.slice(0, n));
+}
+
+function getChoiceLabel(choice, labelType) {
+  if (labelType === 'A-E' || labelType === 'A-D') {
+    return String.fromCharCode(65 + choice);
+  }
+  if (labelType === 'ก-จ' || labelType === 'ก-ง') {
+    const thai = ['ก', 'ข', 'ค', 'ง', 'จ'];
+    return thai[choice];
+  }
+  if (labelType === '1-5' || labelType === '1-4') {
+    return String(choice + 1);
+  }
+  return String.fromCharCode(65 + choice);
+}
+
+function getLabelOptionsForChoiceCount(choiceCount) {
+  if (choiceCount === 5) {
+    return [
+      { value: 'A-E', label: 'A B C D E' },
+      { value: 'ก-จ', label: 'ก ข ค ง จ' },
+      { value: '1-5', label: '1 2 3 4 5' },
+    ];
+  }
+  return [
+    { value: 'A-D', label: 'A B C D' },
+    { value: 'ก-ง', label: 'ก ข ค ง' },
+    { value: '1-4', label: '1 2 3 4' },
+  ];
+}
+
+function formatChoicesForDisplay(choices, labelType) {
+  if (!choices || choices.length === 0) return '—';
+  return choices.map(c => getChoiceLabel(c, labelType)).join(',');
+}
+
+function countAnsweredKey(subject) {
+  return subject.answerKey.filter(arr => arr && arr.length > 0).length;
+}
+
+function isKeyComplete(subject) {
+  const n = subject.multiMark === 0 ? 1 : subject.multiMark;
+  return subject.answerKey.every(arr => arr.length === n);
 }
 
 // ==================== TEMPLATE ====================
 const TEMPLATE = {
   aspect: 210 / 297,
   markers: {
-    TL: { x: 0.08, y: 0.06 },
-    TR: { x: 0.92, y: 0.06 },
-    BL: { x: 0.08, y: 0.94 },
-    BR: { x: 0.92, y: 0.94 },
+    TL: { x: 0.08, y: 0.05 },
+    TR: { x: 0.92, y: 0.05 },
+    BL: { x: 0.08, y: 0.95 },
+    BR: { x: 0.92, y: 0.95 },
   },
+  header: { x0: 0.10, y0: 0.07, x1: 0.90, y1: 0.15 },
+  columnHeader: { y: 0.165 },
   grid: {
     columns: 3,
-    rowsPerColumn: 20,
-    area: { x0: 0.14, y0: 0.12, x1: 0.86, y1: 0.90 },
-    bubbleRadius: 0.012,
+    area: { x0: 0.10, y0: 0.19, x1: 0.90, y1: 0.92 },
+    numberWidth: 0.025,
+    bubbleRadius: 0.009,
   },
 };
 
+function getRowsPerColumn(questionCount) {
+  return Math.ceil(questionCount / TEMPLATE.grid.columns);
+}
+
 function getBubbles(questionCount, choiceCount) {
-  const { columns, rowsPerColumn, area } = TEMPLATE.grid;
+  const { columns, area, numberWidth } = TEMPLATE.grid;
+  const rowsPerColumn = getRowsPerColumn(questionCount);
   const colWidth = (area.x1 - area.x0) / columns;
   const rowHeight = (area.y1 - area.y0) / rowsPerColumn;
   const bubbles = [];
-  const numWidth = 0.04;
   for (let q = 1; q <= questionCount; q++) {
     const col = Math.floor((q - 1) / rowsPerColumn);
     const row = (q - 1) % rowsPerColumn;
     const colStart = area.x0 + col * colWidth;
     const rowY = area.y0 + (row + 0.5) * rowHeight;
-    const bubblesStart = colStart + numWidth + 0.005;
+    const bubblesStart = colStart + numberWidth + 0.005;
     const bubblesEnd = colStart + colWidth - 0.005;
     const bubblesWidth = bubblesEnd - bubblesStart;
     const spacing = bubblesWidth / choiceCount;
@@ -194,6 +355,24 @@ function getBubbles(questionCount, choiceCount) {
     }
   }
   return bubbles;
+}
+
+function getColumnHeaders(questionCount, choiceCount) {
+  const { columns, area, numberWidth } = TEMPLATE.grid;
+  const y = TEMPLATE.columnHeader.y;
+  const colWidth = (area.x1 - area.x0) / columns;
+  const headers = [];
+  for (let col = 0; col < columns; col++) {
+    const colStart = area.x0 + col * colWidth;
+    const bubblesStart = colStart + numberWidth + 0.005;
+    const bubblesEnd = colStart + colWidth - 0.005;
+    const bubblesWidth = bubblesEnd - bubblesStart;
+    const spacing = bubblesWidth / choiceCount;
+    for (let c = 0; c < choiceCount; c++) {
+      headers.push({ col, choice: c, x: bubblesStart + spacing * (c + 0.5), y });
+    }
+  }
+  return headers;
 }
 
 // ==================== MATH ====================
@@ -206,7 +385,7 @@ function solveLinearSystem(A, b) {
       if (Math.abs(M[j][i]) > Math.abs(M[pivot][i])) pivot = j;
     }
     [M[i], M[pivot]] = [M[pivot], M[i]];
-    if (Math.abs(M[i][i]) < 1e-12) throw new Error('Singular matrix');
+    if (Math.abs(M[i][i]) < 1e-12) throw new Error('Singular');
     for (let j = i + 1; j <= n; j++) M[i][j] /= M[i][i];
     for (let k = i + 1; k < n; k++) {
       const f = M[k][i];
@@ -226,10 +405,8 @@ function computeHomography(src, dst) {
   for (let i = 0; i < 4; i++) {
     const { x, y } = src[i];
     const { x: u, y: v } = dst[i];
-    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
-    b.push(u);
-    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
-    b.push(v);
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
   }
   const h = solveLinearSystem(A, b);
   return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
@@ -259,8 +436,7 @@ function findConnectedComponents(binary, w, h) {
       const idx = y * w + x;
       if (!binary[idx] || visited[idx]) continue;
       const comp = { area: 0, minX: w, maxX: 0, minY: h, maxY: 0, sumX: 0, sumY: 0 };
-      stack.push(x, y);
-      visited[idx] = 1;
+      stack.push(x, y); visited[idx] = 1;
       while (stack.length) {
         const cy = stack.pop(), cx = stack.pop();
         comp.area++; comp.sumX += cx; comp.sumY += cy;
@@ -292,8 +468,7 @@ function detectMarkersWithThreshold(gray, w, h, threshold) {
     if (c.area < imgArea * 0.0002 || c.area > imgArea * 0.02) return false;
     const aspect = c.width / c.height;
     if (aspect < 0.4 || aspect > 2.5) return false;
-    const fill = c.area / (c.width * c.height);
-    if (fill < 0.5) return false;
+    if (c.area / (c.width * c.height) < 0.5) return false;
     return true;
   });
   const cornerDist = Math.hypot(w, h) * 0.45;
@@ -342,29 +517,29 @@ function sampleBubble(gray, w, h, cx, cy, radius) {
   return 1 - (sum / count) / 255;
 }
 
-function pickChoice(values, threshold = 0.35) {
-  if (values.length === 0) return { choice: null, confidence: 0 };
-  let maxIdx = 0, maxVal = values[0];
-  for (let i = 1; i < values.length; i++) {
-    if (values[i] > maxVal) { maxVal = values[i]; maxIdx = i; }
+function pickChoices(values, multiMark) {
+  const n = multiMark === 0 ? 1 : multiMark;
+  if (values.length < n) return { choices: [], confidence: 0 };
+  const threshold = multiMark === 0 ? 0.35 : 0.30;
+  const sorted = values.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
+  const nthVal = sorted[n - 1].v;
+  if (nthVal < threshold) {
+    return { choices: [], confidence: Math.min(0.4, (nthVal / threshold) * 0.4) };
   }
-  let secondVal = 0;
-  for (let i = 0; i < values.length; i++) {
-    if (i !== maxIdx && values[i] > secondVal) secondVal = values[i];
-  }
-  if (maxVal < threshold) {
-    return { choice: null, confidence: Math.min(0.4, (maxVal / threshold) * 0.4) };
-  }
-  const gap = maxVal - secondVal;
-  const confidence = Math.min(1, (gap / 0.25) * 0.5 + ((maxVal - threshold) / 0.3) * 0.5);
-  return { choice: maxIdx, confidence: Math.max(0, Math.min(1, confidence)) };
+  const nextVal = sorted[n] ? sorted[n].v : 0;
+  const gap = nthVal - nextVal;
+  const confidence = Math.min(1, (gap / 0.22) * 0.5 + ((nthVal - threshold) / 0.3) * 0.5);
+  return {
+    choices: sorted.slice(0, n).map(x => x.i),
+    confidence: Math.max(0, Math.min(1, confidence)),
+  };
 }
 
-function processOMR(imageData, questionCount, choiceCount) {
+function processOMR(imageData, subject) {
   const { width: w, height: h } = imageData;
   const gray = toGrayscale(imageData);
   const markers = detectMarkers(gray, w, h);
-  if (!markers) throw new Error('ไม่พบ marker ทั้ง 4 มุม\nตรวจสอบว่าถ่ายให้เห็นมุมกระดาษครบ และแสงเพียงพอ');
+  if (!markers) throw new Error('ไม่พบ marker ทั้ง 4 มุม\nตรวจสอบว่าถ่ายเห็นมุมกระดาษครบ และแสงเพียงพอ');
   const src = [
     { x: TEMPLATE.markers.TL.x, y: TEMPLATE.markers.TL.y },
     { x: TEMPLATE.markers.TR.x, y: TEMPLATE.markers.TR.y },
@@ -373,24 +548,27 @@ function processOMR(imageData, questionCount, choiceCount) {
   ];
   const dst = [markers.TL, markers.TR, markers.BR, markers.BL];
   const H = computeHomography(src, dst);
-  const bubbles = getBubbles(questionCount, choiceCount);
-  const sampleRadius = Math.max(3, TEMPLATE.grid.bubbleRadius * w * 0.8);
+  const bubbles = getBubbles(subject.questionCount, subject.choiceCount);
+  const sampleRadius = Math.max(3, TEMPLATE.grid.bubbleRadius * w * 0.75);
   const byQ = {};
   for (const b of bubbles) { if (!byQ[b.q]) byQ[b.q] = []; byQ[b.q].push(b); }
   const answers = [];
-  for (let q = 1; q <= questionCount; q++) {
+  for (let q = 1; q <= subject.questionCount; q++) {
     const qBubbles = byQ[q] || [];
-    const values = qBubbles.map(b => {
+    const values = [];
+    const positions = [];
+    for (const b of qBubbles) {
       const imgPos = applyHomography(H, b.x, b.y);
-      return sampleBubble(gray, w, h, imgPos.x, imgPos.y, sampleRadius);
-    });
-    const { choice, confidence } = pickChoice(values);
-    answers.push({ q, choice, confidence, values });
+      values.push(sampleBubble(gray, w, h, imgPos.x, imgPos.y, sampleRadius));
+      positions.push({ x: imgPos.x, y: imgPos.y, choice: b.choice });
+    }
+    const { choices, confidence } = pickChoices(values, subject.multiMark);
+    answers.push({ q, choices, confidence, values, positions });
   }
   return { answers, markers };
 }
 
-function loadImageAsImageData(img, maxDim = 1000) {
+function loadImageAsImageData(img, maxDim = 1100) {
   const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
   const w = Math.round(img.width * scale);
   const h = Math.round(img.height * scale);
@@ -400,210 +578,385 @@ function loadImageAsImageData(img, maxDim = 1000) {
   return canvas.getContext('2d').getImageData(0, 0, w, h);
 }
 
+// ==================== SCORING ====================
+function isCorrectAnswer(studentChoices, keyChoices) {
+  if (!keyChoices || keyChoices.length === 0) return null;
+  if (!studentChoices || studentChoices.length === 0) return false;
+  const s = [...studentChoices].sort((a, b) => a - b);
+  const k = [...keyChoices].sort((a, b) => a - b);
+  return s.length === k.length && s.every((v, i) => v === k[i]);
+}
+
+// ==================== ANNOTATION ====================
+function generateAnnotatedCanvas() {
+  if (!state.currentImageData || !state.currentAnswers) return null;
+  const subject = getCurrentSubject();
+  if (!subject) return null;
+  const { width: w, height: h } = state.currentImageData;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.putImageData(state.currentImageData, 0, 0);
+  const radius = Math.max(8, w * 0.016);
+  const lineWidth = Math.max(2, radius * 0.28);
+  for (const a of state.currentAnswers) {
+    const key = subject.answerKey[a.q - 1] || [];
+    const student = a.choices || [];
+    for (const pos of a.positions) {
+      const isStudent = student.includes(pos.choice);
+      const isKey = key.includes(pos.choice);
+      let color = null;
+      if (isStudent && isKey) color = '#22c55e';
+      else if (isStudent) color = '#ef4444';
+      else if (isKey) color = '#eab308';
+      if (color) {
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, 2 * Math.PI);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+  }
+  return canvas;
+}
+
 // ==================== RENDER ====================
 function render() {
   const app = document.getElementById('app');
   const screens = {
-    home: renderHome, camera: renderCamera, review: renderReview,
-    result: renderResult, answerKey: renderAnswerKey, history: renderHistory,
-    historyDetail: renderHistoryDetail, print: renderPrint,
+    home: renderHome, subjectHome: renderSubjectHome, subjectEdit: renderSubjectEdit,
+    camera: renderCamera, review: renderReview, result: renderResult,
+    answerKey: renderAnswerKey, history: renderHistory, historyDetail: renderHistoryDetail,
+    print: renderPrint,
   };
   app.innerHTML = (screens[state.screen] || renderHome)();
+  // update back button handlers / post-render hooks
+  if (state.screen === 'result') {
+    setTimeout(renderAnnotatedPreview, 50);
+  }
 }
 
 function renderHome() {
-  const canCheck = state.answerKey && state.answerKey.length > 0 && state.answerKey.some(c => c !== null && c !== undefined);
-  return `
-    <div class="screen">
-      <header class="header">
-        <div>
-          <h1>OMR Checker</h1>
-          <p class="subtitle">ตรวจกระดาษคำตอบแบบเลือกตอบ</p>
-        </div>
-      </header>
-      <div class="menu">
-        <button class="menu-btn primary" onclick="goCamera()" ${canCheck ? '' : 'disabled'}>
-          <span class="icon">📷</span>
-          <div>
-            <span class="label">ตรวจกระดาษ</span>
-            <span class="desc">${canCheck ? 'ถ่ายภาพและตรวจคำตอบ' : 'ตั้งเฉลยก่อนใช้งาน'}</span>
-          </div>
-        </button>
-        <button class="menu-btn" onclick="goAnswerKey()">
-          <span class="icon">📝</span>
-          <div>
-            <span class="label">ตั้งเฉลย</span>
-            <span class="desc">${state.answerKey ? 'ตั้งไว้แล้ว ' + state.answerKey.filter(c => c !== null && c !== undefined).length + ' ข้อ' : 'ยังไม่ได้ตั้ง'}</span>
-          </div>
-        </button>
-        <button class="menu-btn" onclick="goHistory()">
-          <span class="icon">📊</span>
-          <div>
-            <span class="label">ประวัติ</span>
-            <span class="desc">${state.history.length} แผ่นที่ตรวจแล้ว</span>
-          </div>
-        </button>
-        <button class="menu-btn" onclick="goPrint()">
-          <span class="icon">🖨️</span>
-          <div>
-            <span class="label">พิมพ์กระดาษคำตอบ</span>
-            <span class="desc">สร้างกระดาษคำตอบพร้อมพิมพ์</span>
-          </div>
-        </button>
+  const cards = state.subjects.map(s => {
+    const answered = countAnsweredKey(s);
+    const complete = isKeyComplete(s);
+    return `<div class="subject-card" onclick="openSubject('${s.id}')">
+      <div class="name">${s.name || 'ไม่มีชื่อ'}</div>
+      ${s.grade ? `<span class="grade">${s.grade}</span>` : ''}
+      <div class="meta">${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก${s.multiMark > 0 ? ` · ฝน ${s.multiMark} ตัวเลือก` : ''} · ข้อละ ${s.pointsPerQuestion} คะแนน</div>
+      <div class="progress ${complete ? '' : 'incomplete'}">
+        ${complete ? '✓ เฉลยครบแล้ว' : `⚠ เฉลยแล้ว ${answered}/${s.questionCount} ข้อ`}
       </div>
-      <div class="settings">
-        <h2>ตั้งค่าข้อสอบ</h2>
-        <label>จำนวนข้อ:
-          <select onchange="state.questionCount=+this.value; if(state.answerKey&&state.answerKey.length!==state.questionCount) state.answerKey=new Array(state.questionCount).fill(null); saveState(); render();">
-            ${[20, 30, 40, 50, 60].map(n => `<option value="${n}" ${state.questionCount === n ? 'selected' : ''}>${n} ข้อ</option>`).join('')}
-          </select>
-        </label>
-        <label>จำนวนตัวเลือก:
-          <select onchange="state.choiceCount=+this.value; if(state.answerKey) state.answerKey=state.answerKey.map(c=>c!==null&&c>=state.choiceCount?null:c); saveState(); render();">
-            <option value="4" ${state.choiceCount === 4 ? 'selected' : ''}>4 ตัวเลือก (A-D)</option>
-            <option value="5" ${state.choiceCount === 5 ? 'selected' : ''}>5 ตัวเลือก (A-E)</option>
-          </select>
-        </label>
-      </div>
+    </div>`;
+  }).join('');
+
+  return `<div class="screen">
+    <header class="header"><div style="flex:1">
+      <h1>OMR Checker</h1>
+      <p class="subtitle">ตรวจกระดาษคำตอบแบบเลือกตอบ</p>
+    </div></header>
+    <div class="stack">
+      ${state.subjects.length === 0
+        ? `<div class="empty">
+            <div class="icon">📚</div>
+            <div class="title">ยังไม่มีวิชา</div>
+            <div>กดปุ่มด้านล่างเพื่อสร้างวิชาแรก</div>
+          </div>`
+        : cards}
+      <button class="menu-btn primary" onclick="createSubject()">
+        <span class="icon">➕</span>
+        <div><span class="label">สร้างวิชาใหม่</span>
+        <span class="desc">กำหนดข้อสอบ เฉลย และการให้คะแนน</span></div>
+      </button>
+      <button class="menu-btn" onclick="goHistory()">
+        <span class="icon">📊</span>
+        <div><span class="label">ประวัติ</span>
+        <span class="desc">${state.history.length} แผ่นที่ตรวจแล้ว</span></div>
+      </button>
     </div>
-  `;
+  </div>`;
+}
+
+function renderSubjectHome() {
+  const s = getCurrentSubject();
+  if (!s) return renderHome();
+  const complete = isKeyComplete(s);
+  const answered = countAnsweredKey(s);
+  const n = s.multiMark === 0 ? 1 : s.multiMark;
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="goHome()">← กลับ</button>
+      <h1>${s.name || 'ไม่มีชื่อ'}</h1>
+    </header>
+    <div class="review-summary">
+      ${s.grade ? `ระดับชั้น: ${s.grade} · ` : ''}
+      ${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก (${s.choiceLabels})
+      ${s.multiMark > 0 ? ` · ฝนข้อละ ${s.multiMark} ตัวเลือก` : ''}
+      · ข้อละ ${s.pointsPerQuestion} คะแนน (เต็ม ${(s.questionCount * s.pointsPerQuestion).toFixed(2)})
+    </div>
+    ${!complete ? `<div class="info-box">
+      <strong>ยังตั้งเฉลยไม่ครบ:</strong> ${answered}/${s.questionCount} ข้อ
+      (ต้องตั้งเฉลยให้ครบก่อนตรวจ — ข้อละ ${n} ตัวเลือก)
+    </div>` : ''}
+    <div class="stack">
+      <button class="menu-btn primary" onclick="goCamera()" ${complete ? '' : 'disabled'}>
+        <span class="icon">📷</span>
+        <div><span class="label">ตรวจกระดาษ</span>
+        <span class="desc">${complete ? 'ถ่ายภาพและตรวจคำตอบ' : 'ตั้งเฉลยให้ครบก่อน'}</span></div>
+      </button>
+      <button class="menu-btn" onclick="goAnswerKey()">
+        <span class="icon">📝</span>
+        <div><span class="label">ตั้งเฉลย</span>
+        <span class="desc">${answered}/${s.questionCount} ข้อ</span></div>
+      </button>
+      <button class="menu-btn" onclick="goPrint()">
+        <span class="icon">🖨️</span>
+        <div><span class="label">พิมพ์กระดาษคำตอบ</span>
+        <span class="desc">มีช่องชื่อ-สกุล/ชั้น/วิชา</span></div>
+      </button>
+      <button class="menu-btn" onclick="editSubject('${s.id}')">
+        <span class="icon">✏️</span>
+        <div><span class="label">แก้ไขวิชา</span>
+        <span class="desc">ชื่อ, จำนวนข้อ, การให้คะแนน</span></div>
+      </button>
+      <button class="menu-btn" style="color:#dc2626" onclick="deleteSubject('${s.id}')">
+        <span class="icon">🗑️</span>
+        <div><span class="label">ลบวิชา</span>
+        <span class="desc">ลบวิชาและเฉลยทั้งหมด</span></div>
+      </button>
+    </div>
+  </div>`;
+}
+
+function renderSubjectEdit() {
+  const s = state.editingSubject;
+  if (!s) return renderHome();
+  const isNew = !state.subjects.find(x => x.id === s.id);
+  const labelOptions = getLabelOptionsForChoiceCount(s.choiceCount);
+  const maxMultiMark = s.choiceCount - 1;
+  const multiOptions = [
+    { v: 0, label: 'ปกติ (ฝนข้อละ 1 ตัวเลือก)' },
+    { v: 2, label: 'ฝนข้อละ 2 ตัวเลือก' },
+    { v: 3, label: 'ฝนข้อละ 3 ตัวเลือก' },
+  ].filter(o => o.v === 0 || o.v <= maxMultiMark);
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="cancelEditSubject()">← กลับ</button>
+      <h1>${isNew ? 'สร้างวิชาใหม่' : 'แก้ไขวิชา'}</h1>
+    </header>
+    <div class="form-field">
+      <label>ชื่อวิชา *</label>
+      <input type="text" id="f-name" value="${s.name.replace(/"/g, '&quot;')}" placeholder="เช่น คณิตศาสตร์">
+    </div>
+    <div class="form-field">
+      <label>ระดับชั้น</label>
+      <input type="text" id="f-grade" value="${s.grade.replace(/"/g, '&quot;')}" placeholder="เช่น ม.4/1">
+    </div>
+    <div class="form-field">
+      <label>จำนวนข้อ</label>
+      <select id="f-qcount">
+        ${[20, 30, 40, 50, 60].map(n => `<option value="${n}" ${s.questionCount === n ? 'selected' : ''}>${n} ข้อ</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-field">
+      <label>จำนวนตัวเลือก</label>
+      <select id="f-ccount" onchange="onEditChoiceCountChange()">
+        <option value="4" ${s.choiceCount === 4 ? 'selected' : ''}>4 ตัวเลือก</option>
+        <option value="5" ${s.choiceCount === 5 ? 'selected' : ''}>5 ตัวเลือก</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label>รูปแบบป้ายตัวเลือก</label>
+      <select id="f-labels">
+        ${labelOptions.map(o => `<option value="${o.value}" ${s.choiceLabels === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+      </select>
+      <div class="hint">ป้ายจะแสดงด้านบนของแต่ละคอลัมน์ (ไม่ใช่ในวงกลม)</div>
+    </div>
+    <div class="form-field">
+      <label>โหมดฝนคำตอบ</label>
+      <select id="f-multi">
+        ${multiOptions.map(o => `<option value="${o.v}" ${s.multiMark === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-field">
+      <label>คะแนนต่อข้อ</label>
+      <input type="number" id="f-points" value="${s.pointsPerQuestion}" min="0.25" max="100" step="0.25">
+      <div class="hint">เช่น 0.5 / 1.0 / 1.5 (คะแนนเต็ม = จำนวนข้อ × คะแนนต่อข้อ)</div>
+    </div>
+    <div class="stack">
+      <button class="btn-primary" onclick="saveSubjectEdit()">💾 บันทึก</button>
+      <button class="btn-secondary" onclick="cancelEditSubject()">ยกเลิก</button>
+    </div>
+  </div>`;
 }
 
 function renderCamera() {
-  return `
-    <div class="screen">
-      <header class="header">
-        <button class="back" onclick="goHome()">← กลับ</button>
-        <h1>ถ่ายภาพกระดาษ</h1>
-      </header>
-      <div class="camera-area">
-        <video id="video" autoplay playsinline muted></video>
-        <div class="guide-overlay"><div class="guide-text">วางกระดาษให้เห็นมุมทั้ง 4 ด้าน</div></div>
-      </div>
-      <div class="camera-controls">
-        <button class="btn-primary" onclick="capturePhoto()">📸 ถ่ายภาพ</button>
-        <label class="btn-secondary" style="cursor:pointer;">
-          📁 เลือกจากแกลเลอรี
-          <input type="file" accept="image/*" onchange="onFileSelect(event)" style="display:none">
-        </label>
-        <button class="btn-secondary" onclick="goHome()">✕ ปิดกล้อง</button>
-      </div>
-      <div id="processing" class="processing hidden">
-        <div class="spinner"></div>
-        <p>กำลังตรวจ...</p>
-      </div>
+  const s = getCurrentSubject();
+  if (!s) return renderHome();
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="goSubjectHome()">← กลับ</button>
+      <h1>ถ่ายภาพกระดาษ</h1>
+    </header>
+    <div class="camera-area">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="guide-overlay"><div class="guide-text">วางกระดาษให้เห็นมุมทั้ง 4 ด้าน<br>${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก</div></div>
     </div>
-  `;
+    <div class="stack">
+      <button class="btn-primary" onclick="capturePhoto()">📸 ถ่ายภาพ</button>
+      <label class="btn-secondary" style="cursor:pointer;position:relative;">
+        📁 เลือกจากแกลเลอรี
+        <input type="file" accept="image/*" onchange="onFileSelect(event)" style="position:absolute;opacity:0;inset:0;cursor:pointer;">
+      </label>
+    </div>
+    <div id="processing" class="processing hidden">
+      <div class="spinner"></div><p>กำลังตรวจ...</p>
+    </div>
+  </div>`;
 }
 
 function renderReview() {
   if (!state.currentAnswers) return '<div class="screen"><p>ไม่มีข้อมูล</p></div>';
+  const s = getCurrentSubject();
   let grid = '';
   for (const a of state.currentAnswers) {
     const lowConf = a.confidence < 0.6;
-    const selected = a.choice !== null ? String.fromCharCode(65 + a.choice) : '—';
+    const display = formatChoicesForDisplay(a.choices, s.choiceLabels);
     grid += `<div class="answer-cell ${lowConf ? 'low-conf' : ''}" onclick="editAnswer(${a.q})">
       <div class="q-num">ข้อ ${a.q}</div>
-      <div class="q-choice">${selected}</div>
+      <div class="q-choice">${display}</div>
       <div class="q-conf">${Math.round(a.confidence * 100)}%</div>
     </div>`;
   }
-  return `
-    <div class="screen">
-      <header class="header">
-        <button class="back" onclick="goHome()">← กลับ</button>
-        <h1>ตรวจสอบคำตอบ</h1>
-      </header>
-      <div class="review-summary">ข้อที่ confidence ต่ำแสดงสีเหลือง — แตะเพื่อแก้ไข (แตะวนไปเรื่อยๆ: A→B→C→D→ว่าง)</div>
-      <div class="answer-grid">${grid}</div>
-      <div class="review-actions">
-        <button class="btn-primary" onclick="confirmAnswers()">✓ ยืนยันและคิดคะแนน</button>
-        <button class="btn-secondary" onclick="retakePhoto()">🔄 ถ่ายใหม่</button>
-      </div>
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="goSubjectHome()">← กลับ</button>
+      <h1>ตรวจสอบคำตอบ</h1>
+    </header>
+    <div class="review-summary">
+      ข้อที่ confidence ต่ำแสดงสีเหลือง — แตะเพื่อแก้
+      ${s.multiMark > 0 ? `<br><strong>โหมดหลายตัวเลือก:</strong> แตะเพื่อเลือก/ยกเลิกได้ทีละตัว` : `<br>แตะเพื่อวนตัวเลือก: A→B→C→...→ว่าง`}
     </div>
-  `;
+    <div class="answer-grid">${grid}</div>
+    <div class="stack">
+      <button class="btn-primary" onclick="confirmAnswers()">✓ ยืนยันและคิดคะแนน</button>
+      <button class="btn-secondary" onclick="retakePhoto()">🔄 ถ่ายใหม่</button>
+    </div>
+  </div>`;
 }
 
 function renderResult() {
   if (!state.currentResult) return '<div class="screen"><p>ไม่มีข้อมูล</p></div>';
+  const s = getCurrentSubject();
   const { score, total, correct, wrong, blank, details } = state.currentResult;
   let rows = '';
   for (const d of details) {
-    const correctChoice = state.answerKey[d.q - 1];
-    const isCorrect = d.choice !== null && d.choice === correctChoice;
-    const studentAnswer = d.choice !== null ? String.fromCharCode(65 + d.choice) : '—';
-    const correctAnswer = correctChoice !== null && correctChoice !== undefined ? String.fromCharCode(65 + correctChoice) : '—';
-    rows += `<div class="detail-row ${isCorrect ? 'correct' : 'wrong'}">
-      <span class="q-num">ข้อ ${d.q}</span>
-      <span>ตอบ: ${studentAnswer}</span>
-      <span>เฉลย: ${correctAnswer}</span>
-      <span class="mark">${isCorrect ? '✓' : '✗'}</span>
+    const correctChoice = s.answerKey[d.q - 1] || [];
+    const isCorrect = d.isCorrect;
+    const cls = isCorrect === true ? 'correct' : (isCorrect === false ? 'wrong' : 'blank');
+    const studentDisplay = formatChoicesForDisplay(d.choices, s.choiceLabels);
+    const keyDisplay = formatChoicesForDisplay(correctChoice, s.choiceLabels);
+    const mark = isCorrect === true ? '✓' : (isCorrect === false ? '✗' : '◯');
+    rows += `<div class="detail-row ${cls}">
+      <span>ข้อ ${d.q}</span>
+      <span>ตอบ: ${studentDisplay}</span>
+      <span>เฉลย: ${keyDisplay}</span>
+      <span class="mark">${mark}</span>
     </div>`;
   }
-  return `
-    <div class="screen">
-      <header class="header">
-        <button class="back" onclick="goHome()">← กลับ</button>
-        <h1>ผลการตรวจ</h1>
-      </header>
-      <div class="result-summary">
-        <div class="score-display">
-          <span class="score-num">${score}</span>
-          <span class="score-total">/ ${total}</span>
-        </div>
-        <div class="result-stats">
-          <div class="stat correct">✓ ${correct} ถูก</div>
-          <div class="stat wrong">✗ ${wrong} ผิด</div>
-          <div class="stat blank">◯ ${blank} ไม่ตอบ</div>
-        </div>
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="goSubjectHome()">← กลับ</button>
+      <h1>ผลการตรวจ</h1>
+    </header>
+    <div class="result-summary">
+      <div class="score-display">
+        <span class="score-num">${score}</span>
+        <span class="score-total">/ ${total}</span>
       </div>
-      <div class="details">${rows}</div>
-      <div class="review-actions">
-        <button class="btn-primary" onclick="saveToHistory()">💾 บันทึกประวัติ</button>
-        <button class="btn-secondary" onclick="goCamera()">📷 ตรวจแผ่นถัดไป</button>
-        <button class="btn-secondary" onclick="goHome()">🏠 กลับหน้าหลัก</button>
+      <div class="result-stats">
+        <div class="stat correct">✓ ${correct} ถูก</div>
+        <div class="stat wrong">✗ ${wrong} ผิด</div>
+        <div class="stat blank">◯ ${blank} ไม่ตอบ</div>
       </div>
     </div>
-  `;
+    <div class="form-field">
+      <label>ชื่อผู้สอบ (ไม่บังคับ)</label>
+      <input type="text" id="studentName" value="${state.studentName || ''}" placeholder="เช่น นายสมชาย ใจดี">
+    </div>
+    <div class="image-preview-container" id="imagePreviewContainer">
+      <div class="caption">กำลังสร้างภาพผลตรวจ...</div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:#22c55e;"></span>ตอบถูก</span>
+      <span><span class="dot" style="background:#ef4444;"></span>ตอบผิด</span>
+      <span><span class="dot" style="background:#eab308;"></span>เฉลย</span>
+    </div>
+    <div class="details">${rows}</div>
+    <div class="stack">
+      <button class="btn-primary" onclick="downloadAnnotatedImage()">💾 บันทึกภาพผลตรวจลงเครื่อง</button>
+      <button class="btn-secondary" onclick="saveToHistory()">📊 บันทึกประวัติ</button>
+      <button class="btn-secondary" onclick="goCamera()">📷 ตรวจแผ่นถัดไป</button>
+      <button class="btn-secondary" onclick="goSubjectHome()">🏠 กลับ</button>
+    </div>
+  </div>`;
+}
+
+function renderAnnotatedPreview() {
+  const container = document.getElementById('imagePreviewContainer');
+  if (!container) return;
+  const canvas = generateAnnotatedCanvas();
+  if (!canvas) {
+    container.innerHTML = '<div class="caption">ไม่สามารถสร้างภาพได้</div>';
+    return;
+  }
+  const dataUrl = canvas.toDataURL('image/png');
+  container.innerHTML = `<img src="${dataUrl}" alt="ผลตรวจ"><div class="caption">ภาพตัวอย่างผลตรวจ (กดบันทึกด้านล่างเพื่อดาวน์โหลด)</div>`;
 }
 
 function renderAnswerKey() {
-  const key = state.answerKey || new Array(state.questionCount).fill(null);
+  const s = getCurrentSubject();
+  if (!s) return renderHome();
+  const key = s.answerKey;
   let cells = '';
-  for (let q = 1; q <= state.questionCount; q++) {
-    const c = key[q - 1];
-    const letter = c !== null && c !== undefined ? String.fromCharCode(65 + c) : '—';
-    const hasAnswer = c !== null && c !== undefined;
-    cells += `<div class="key-cell ${hasAnswer ? 'has-answer' : ''}" onclick="setKey(${q})">${q}. ${letter}</div>`;
+  for (let q = 1; q <= s.questionCount; q++) {
+    const arr = key[q - 1] || [];
+    const display = formatChoicesForDisplay(arr, s.choiceLabels);
+    const cls = arr.length === 0 ? '' : (arr.length === (s.multiMark === 0 ? 1 : s.multiMark) ? 'has-answer' : 'partial');
+    cells += `<div class="key-cell ${cls}" onclick="editKeyQuestion(${q})">${q}. ${display}</div>`;
   }
-  return `
-    <div class="screen">
-      <header class="header">
-        <button class="back" onclick="goHome()">← กลับ</button>
-        <h1>ตั้งเฉลย</h1>
-      </header>
-      <div class="key-info">แตะที่ข้อเพื่อเลือกคำตอบ (วน: A→B→C→D→${state.choiceCount === 5 ? 'E→' : ''}ว่าง)</div>
-      <div class="key-grid">${cells}</div>
-      <div class="review-actions">
-        <button class="btn-primary" onclick="saveAnswerKey()">💾 บันทึกเฉลย</button>
-      </div>
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="goSubjectHome()">← กลับ</button>
+      <h1>ตั้งเฉลย</h1>
+    </header>
+    <div class="key-info">
+      ${s.multiMark === 0
+        ? 'แตะที่ข้อเพื่อวนตัวเลือก: A→B→C→...→ว่าง'
+        : `โหมดหลายตัวเลือก: แตะเพื่อเลือก/ยกเลิกได้ทีละตัว (ต้องเลือก ${s.multiMark} ตัวเลือก)`}
     </div>
-  `;
+    <div class="key-grid">${cells}</div>
+    <div class="stack">
+      <button class="btn-primary" onclick="saveAnswerKeyAndGo()">💾 บันทึกเฉลย</button>
+    </div>
+  </div>`;
 }
 
 function renderHistory() {
   if (state.history.length === 0) {
     return `<div class="screen">
       <header class="header"><button class="back" onclick="goHome()">← กลับ</button><h1>ประวัติ</h1></header>
-      <div class="empty">ยังไม่มีประวัติการตรวจ</div>
+      <div class="empty"><div class="icon">📊</div><div class="title">ยังไม่มีประวัติ</div></div>
     </div>`;
   }
   const rows = state.history.slice().reverse().map((h, ri) => {
     const i = state.history.length - 1 - ri;
     const date = new Date(h.timestamp).toLocaleString('th-TH');
     return `<div class="history-row" onclick="viewHistory(${i})">
-      <div><strong>${date}</strong></div>
-      <div>คะแนน: <strong>${h.score}/${h.total}</strong> — ถูก ${h.correct || 0} ผิด ${h.wrong || 0} ว่าง ${h.blank || 0}</div>
+      <div class="h-title">${h.studentName || 'ไม่ระบุชื่อ'} ${h.subjectName ? '(' + h.subjectName + ')' : ''}</div>
+      <div class="h-meta">${date}</div>
+      <div class="h-score">${h.score} / ${h.total} — ถูก ${h.correct} ผิด ${h.wrong} ว่าง ${h.blank}</div>
     </div>`;
   }).join('');
   return `<div class="screen">
@@ -618,47 +971,161 @@ function renderHistoryDetail() {
   const date = new Date(h.timestamp).toLocaleString('th-TH');
   let rows = '';
   for (const d of h.details) {
-    const correctChoice = state.answerKey ? state.answerKey[d.q - 1] : null;
-    const isCorrect = d.isCorrect;
-    const studentAnswer = d.choice !== null ? String.fromCharCode(65 + d.choice) : '—';
-    const correctAnswer = correctChoice !== null && correctChoice !== undefined ? String.fromCharCode(65 + correctChoice) : '—';
-    rows += `<div class="history-detail-row ${isCorrect ? 'correct' : 'wrong'}">
-      <span>ข้อ ${d.q}</span><span>ตอบ: ${studentAnswer}</span><span>เฉลย: ${correctAnswer}</span>
-      <span style="text-align:right">${isCorrect ? '✓' : '✗'}</span>
+    const cls = d.isCorrect === true ? 'correct' : (d.isCorrect === false ? 'wrong' : 'blank');
+    const mark = d.isCorrect === true ? '✓' : (d.isCorrect === false ? '✗' : '◯');
+    const studentDisplay = (d.choices && d.choices.length) ? d.choices.map(c => getChoiceLabel(c, h.choiceLabels || 'A-E')).join(',') : '—';
+    const keyDisplay = (d.key && d.key.length) ? d.key.map(c => getChoiceLabel(c, h.choiceLabels || 'A-E')).join(',') : '—';
+    rows += `<div class="history-detail-row ${cls}" style="display:grid;grid-template-columns:50px 1fr 1fr 28px;padding:8px 12px;border-bottom:1px solid #f3f4f6;font-size:13px;align-items:center;">
+      <span>ข้อ ${d.q}</span>
+      <span>ตอบ: ${studentDisplay}</span>
+      <span>เฉลย: ${keyDisplay}</span>
+      <span style="text-align:right">${mark}</span>
     </div>`;
   }
   return `<div class="screen">
     <header class="header"><button class="back" onclick="goHistory()">← กลับ</button><h1>รายละเอียด</h1></header>
-    <div class="review-summary">${date} — คะแนน ${h.score}/${h.total}</div>
+    <div class="review-summary">
+      <strong>${h.studentName || 'ไม่ระบุชื่อ'}</strong> ${h.subjectName ? '(' + h.subjectName + ')' : ''}<br>
+      ${date} — คะแนน ${h.score}/${h.total} (ถูก ${h.correct}, ผิด ${h.wrong}, ว่าง ${h.blank})
+    </div>
     <div class="details">${rows}</div>
   </div>`;
 }
 
 function renderPrint() {
-  return `
-    <div class="screen">
-      <header class="header"><button class="back" onclick="goHome()">← กลับ</button><h1>พิมพ์กระดาษคำตอบ</h1></header>
-      <div class="info-box">
-        <strong>สำคัญ:</strong> ต้องพิมพ์ที่ขนาด <strong>100% (Actual size)</strong> ไม่ย่อ — ไม่อย่างนั้นตำแหน่ง marker และช่องคำตอบจะคลาดเคลื่อนจากที่แอปตรวจ
-      </div>
-      <p class="info">
-        ขนาด ${state.questionCount} ข้อ, ${state.choiceCount} ตัวเลือก<br>
-        หน้าพิมพ์จะเป็น A4 — ในหน้าถัดไปให้กด Ctrl+P (หรือ Command+P บน Mac) เพื่อพิมพ์
-      </p>
+  const s = getCurrentSubject();
+  if (!s) return renderHome();
+  return `<div class="screen">
+    <header class="header">
+      <button class="back" onclick="goSubjectHome()">← กลับ</button>
+      <h1>พิมพ์กระดาษคำตอบ</h1>
+    </header>
+    <div class="info-box">
+      <strong>สำคัญมาก:</strong> ต้องพิมพ์ที่ขนาด <strong>100% (Actual size)</strong> ไม่ย่อ
+      และ <strong>เปิด Background graphics</strong> — ไม่อย่างนั้นตำแหน่ง marker และช่องคำตอบจะคลาดเคลื่อน<br><br>
+      <strong>องค์ประกอบกระดาษ:</strong> ช่องชื่อ-สกุล / ชั้น / วิชา · ป้ายตัวเลือก (${s.choiceLabels}) ด้านบน ·
+      วงกลมว่างสำหรับฝน · marker 4 มุม
+    </div>
+    <div class="review-summary">
+      ขนาด ${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก (${s.choiceLabels})
+      ${s.multiMark > 0 ? ` · ฝนข้อละ ${s.multiMark} ตัวเลือก` : ''}
+    </div>
+    <div class="stack">
       <button class="btn-primary" onclick="openPrintTemplate()">🖨️ เปิดหน้าพิมพ์</button>
     </div>
-  `;
+  </div>`;
 }
 
-// ==================== ACTIONS ====================
-let cameraStream = null;
-let currentImage = null;
+// ==================== SUBJECT MANAGEMENT ====================
+function createSubject() {
+  state.editingSubject = createDefaultSubject();
+  state.screen = 'subjectEdit';
+  render();
+}
 
+function openSubject(id) {
+  state.currentSubjectId = id;
+  state.screen = 'subjectHome';
+  render();
+}
+
+function editSubject(id) {
+  const s = state.subjects.find(x => x.id === id);
+  if (!s) return;
+  state.currentSubjectId = id;
+  state.editingSubject = JSON.parse(JSON.stringify(s));
+  state.screen = 'subjectEdit';
+  render();
+}
+
+function onEditChoiceCountChange() {
+  const cc = +document.getElementById('f-ccount').value;
+  const labelSelect = document.getElementById('f-labels');
+  const opts = getLabelOptionsForChoiceCount(cc);
+  labelSelect.innerHTML = opts.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+  // adjust multiMark options
+  const multiSelect = document.getElementById('f-multi');
+  const cur = +multiSelect.value;
+  const maxMM = cc - 1;
+  const mmOptions = [
+    { v: 0, label: 'ปกติ (ฝนข้อละ 1 ตัวเลือก)' },
+    { v: 2, label: 'ฝนข้อละ 2 ตัวเลือก' },
+    { v: 3, label: 'ฝนข้อละ 3 ตัวเลือก' },
+  ].filter(o => o.v === 0 || o.v <= maxMM);
+  multiSelect.innerHTML = mmOptions.map(o => `<option value="${o.v}" ${cur === o.v ? 'selected' : ''}>${o.label}</option>`).join('');
+  if (cur > maxMM) multiSelect.value = '0';
+}
+
+function saveSubjectEdit() {
+  const s = state.editingSubject;
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { alert('กรุณาใส่ชื่อวิชา'); return; }
+  const grade = document.getElementById('f-grade').value.trim();
+  const questionCount = +document.getElementById('f-qcount').value;
+  const choiceCount = +document.getElementById('f-ccount').value;
+  const choiceLabels = document.getElementById('f-labels').value;
+  const multiMark = +document.getElementById('f-multi').value;
+  const pointsPerQuestion = +document.getElementById('f-points').value;
+  if (!(pointsPerQuestion > 0)) { alert('คะแนนต่อข้อต้องมากกว่า 0'); return; }
+
+  s.name = name;
+  s.grade = grade;
+  s.questionCount = questionCount;
+  s.choiceCount = choiceCount;
+  s.choiceLabels = choiceLabels;
+  s.multiMark = multiMark;
+  s.pointsPerQuestion = pointsPerQuestion;
+
+  // update key size and clean
+  s.answerKey = resizeKey(s.answerKey || [], questionCount);
+  s.answerKey = cleanKey(s.answerKey, choiceCount);
+  s.answerKey = trimKeyToMultiMark(s.answerKey, multiMark);
+
+  const existingIdx = state.subjects.findIndex(x => x.id === s.id);
+  if (existingIdx >= 0) state.subjects[existingIdx] = s;
+  else state.subjects.push(s);
+
+  saveState();
+  state.currentSubjectId = s.id;
+  state.editingSubject = null;
+  state.screen = 'subjectHome';
+  render();
+}
+
+function cancelEditSubject() {
+  state.editingSubject = null;
+  state.screen = state.currentSubjectId ? 'subjectHome' : 'home';
+  render();
+}
+
+function deleteSubject(id) {
+  const s = state.subjects.find(x => x.id === id);
+  if (!s) return;
+  if (!confirm(`ลบวิชา "${s.name}" และเฉลยทั้งหมด?\n(ประวัติการตรวจจะยังอยู่)`)) return;
+  state.subjects = state.subjects.filter(x => x.id !== id);
+  saveState();
+  state.currentSubjectId = null;
+  state.screen = 'home';
+  render();
+}
+
+// ==================== NAVIGATION ====================
 function goHome() { stopCamera(); state.screen = 'home'; render(); }
-function goCamera() { state.screen = 'camera'; render(); startCamera(); }
+function goSubjectHome() { stopCamera(); state.screen = 'subjectHome'; render(); }
+function goCamera() {
+  const s = getCurrentSubject();
+  if (!s) return goHome();
+  if (!isKeyComplete(s)) { alert('ตั้งเฉลยให้ครบก่อน'); return; }
+  state.screen = 'camera';
+  render();
+  startCamera();
+}
 function goAnswerKey() { state.screen = 'answerKey'; render(); }
 function goHistory() { state.screen = 'history'; render(); }
 function goPrint() { state.screen = 'print'; render(); }
+
+// ==================== CAMERA ====================
+let cameraStream = null;
 
 async function startCamera() {
   try {
@@ -672,9 +1139,7 @@ async function startCamera() {
       cameraStream = await navigator.mediaDevices.getUserMedia({ video: true });
       const v = document.getElementById('video');
       if (v) v.srcObject = cameraStream;
-    } catch (e2) {
-      // Camera unavailable — user can use file picker
-    }
+    } catch (e2) {}
   }
 }
 
@@ -711,10 +1176,12 @@ async function processPhoto(img) {
   if (p) p.classList.remove('hidden');
   await new Promise(r => setTimeout(r, 50));
   try {
-    const imageData = loadImageAsImageData(img, 1000);
-    const result = processOMR(imageData, state.questionCount, state.choiceCount);
+    const s = getCurrentSubject();
+    const imageData = loadImageAsImageData(img, 1100);
+    const result = processOMR(imageData, s);
+    state.currentImageData = imageData;
     state.currentAnswers = result.answers;
-    currentImage = img;
+    state.studentName = '';
     state.screen = 'review';
     render();
   } catch (e) {
@@ -724,51 +1191,162 @@ async function processPhoto(img) {
   }
 }
 
-function retakePhoto() { state.currentAnswers = null; currentImage = null; goCamera(); }
+function retakePhoto() { state.currentAnswers = null; state.currentImageData = null; goCamera(); }
 
+// ==================== REVIEW ====================
 function editAnswer(q) {
+  const s = getCurrentSubject();
   const a = state.currentAnswers.find(x => x.q === q);
   if (!a) return;
-  if (a.choice === null) a.choice = 0;
-  else if (a.choice === state.choiceCount - 1) a.choice = null;
-  else a.choice++;
-  a.confidence = 1;
-  render();
+  if (s.multiMark === 0) {
+    // Cycle single choice
+    const cur = a.choices.length > 0 ? a.choices[0] : null;
+    let next;
+    if (cur === null) next = [0];
+    else if (cur === s.choiceCount - 1) next = [];
+    else next = [cur + 1];
+    a.choices = next;
+    a.confidence = 1;
+    render();
+  } else {
+    showMultiSelectModal(q, a.choices, s, (newChoices) => {
+      a.choices = newChoices;
+      a.confidence = 1;
+      render();
+    });
+  }
 }
 
 function confirmAnswers() {
-  const key = state.answerKey;
-  if (!key || key.length === 0) { alert('ยังไม่ได้ตั้งเฉลย'); return; }
-  let score = 0, correct = 0, wrong = 0, blank = 0;
+  const s = getCurrentSubject();
+  if (!isKeyComplete(s)) { alert('เฉลยไม่ครบ'); return; }
   const details = [];
-  for (let q = 1; q <= state.questionCount; q++) {
+  let correct = 0, wrong = 0, blank = 0;
+  const points = s.pointsPerQuestion;
+  for (let q = 1; q <= s.questionCount; q++) {
     const a = state.currentAnswers.find(x => x.q === q);
-    const k = key[q - 1];
-    const choice = a ? a.choice : null;
-    let isCorrect = false;
-    if (choice === null) blank++;
-    else if (choice === k) { correct++; score++; isCorrect = true; }
-    else wrong++;
-    details.push({ q, choice, isCorrect });
+    const choices = a ? a.choices : [];
+    const key = s.answerKey[q - 1] || [];
+    const result = isCorrectAnswer(choices, key);
+    if (result === null) { blank++; details.push({ q, choices, key, isCorrect: null }); }
+    else if (result === true) { correct++; details.push({ q, choices, key, isCorrect: true }); }
+    else { wrong++; details.push({ q, choices, key, isCorrect: false }); }
   }
-  state.currentResult = { score, total: state.questionCount, correct, wrong, blank, details };
+  const score = +(correct * points).toFixed(2);
+  const total = +(s.questionCount * points).toFixed(2);
+  state.currentResult = { score, total, correct, wrong, blank, details };
+  state.studentName = '';
   state.screen = 'result';
   render();
 }
 
+// ==================== ANSWER KEY ====================
+function editKeyQuestion(q) {
+  const s = getCurrentSubject();
+  const cur = s.answerKey[q - 1] || [];
+  if (s.multiMark === 0) {
+    // Cycle single
+    let next;
+    if (cur.length === 0) next = [0];
+    else if (cur[0] === s.choiceCount - 1) next = [];
+    else next = [cur[0] + 1];
+    s.answerKey[q - 1] = next;
+    saveState();
+    render();
+  } else {
+    showMultiSelectModal(q, cur, s, (newChoices) => {
+      // enforce multiMark limit
+      if (newChoices.length > s.multiMark) {
+        newChoices = newChoices.slice(0, s.multiMark);
+      }
+      s.answerKey[q - 1] = newChoices;
+      saveState();
+      render();
+    });
+  }
+}
+
+function saveAnswerKeyAndGo() {
+  const s = getCurrentSubject();
+  const answered = countAnsweredKey(s);
+  if (answered < s.questionCount) {
+    if (!confirm(`ยังตั้งเฉลยไม่ครบ (${answered}/${s.questionCount} ข้อ)\nบันทึกเลยหรือไม่?`)) return;
+  }
+  saveState();
+  alert('บันทึกเฉลยแล้ว');
+  goSubjectHome();
+}
+
+// ==================== MODAL ====================
+function showMultiSelectModal(q, currentChoices, subject, onSave) {
+  const selected = new Set(currentChoices);
+  let html = `<h3>ข้อ ${q}</h3>`;
+  html += `<p>เลือกคำตอบที่ถูก (${subject.multiMark} ตัวเลือก) — กดเพื่อเลือก/ยกเลิก</p>`;
+  html += `<div class="modal-choices">`;
+  for (let c = 0; c < subject.choiceCount; c++) {
+    const label = getChoiceLabel(c, subject.choiceLabels);
+    html += `<button class="modal-choice ${selected.has(c) ? 'selected' : ''}" data-choice="${c}">${label}</button>`;
+  }
+  html += `</div>`;
+  html += `<div class="modal-actions">
+    <button class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
+    <button class="btn-primary" onclick="confirmMultiSelectModal()">บันทึก</button>
+  </div>`;
+  const modal = document.getElementById('modal');
+  const content = document.getElementById('modalContent');
+  content.innerHTML = html;
+  content.querySelectorAll('.modal-choice').forEach(btn => {
+    btn.onclick = () => {
+      const c = +btn.dataset.choice;
+      if (selected.has(c)) selected.delete(c);
+      else {
+        if (selected.size >= subject.multiMark) {
+          alert(`เลือกได้สูงสุด ${subject.multiMark} ตัวเลือก`);
+          return;
+        }
+        selected.add(c);
+      }
+      btn.classList.toggle('selected');
+    };
+  });
+  window._modalOnSave = () => {
+    onSave([...selected].sort((a, b) => a - b));
+    closeModal();
+  };
+  modal.classList.remove('hidden');
+}
+
+function confirmMultiSelectModal() {
+  if (window._modalOnSave) window._modalOnSave();
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.add('hidden');
+  window._modalOnSave = null;
+}
+
+// ==================== HISTORY ====================
 function saveToHistory() {
+  const s = getCurrentSubject();
+  const studentNameInput = document.getElementById('studentName');
+  const studentName = studentNameInput ? studentNameInput.value.trim() : '';
   state.history.push({
+    id: genId(),
+    subjectId: s.id,
+    subjectName: s.name,
+    choiceLabels: s.choiceLabels,
+    studentName,
     timestamp: Date.now(),
     score: state.currentResult.score,
     total: state.currentResult.total,
     correct: state.currentResult.correct,
     wrong: state.currentResult.wrong,
     blank: state.currentResult.blank,
-    details: state.currentResult.details,
+    details: state.currentResult.details.map(d => ({ q: d.q, choices: d.choices, key: d.key, isCorrect: d.isCorrect })),
   });
   saveState();
   alert('บันทึกประวัติแล้ว');
-  goHome();
+  goSubjectHome();
 }
 
 function viewHistory(idx) {
@@ -777,30 +1355,32 @@ function viewHistory(idx) {
   render();
 }
 
-function setKey(q) {
-  const key = state.answerKey || new Array(state.questionCount).fill(null);
-  const cur = key[q - 1];
-  if (cur === null || cur === undefined) key[q - 1] = 0;
-  else if (cur === state.choiceCount - 1) key[q - 1] = null;
-  else key[q - 1] = cur + 1;
-  state.answerKey = key;
-  saveState();
-  render();
+// ==================== DOWNLOAD IMAGE ====================
+function downloadAnnotatedImage() {
+  const canvas = generateAnnotatedCanvas();
+  if (!canvas) { alert('ไม่สามารถสร้างภาพได้'); return; }
+  const s = getCurrentSubject();
+  const nameInput = document.getElementById('studentName');
+  const studentName = nameInput ? nameInput.value.trim() : '';
+  canvas.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (s.name || 'omr').replace(/[^\u0E00-\u0E7Fa-zA-Z0-9_-]/g, '_');
+    const safeStudent = studentName ? '_' + studentName.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9_-]/g, '_') : '';
+    const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = `OMR_${safeName}${safeStudent}_${ts}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }, 'image/png');
 }
 
-function saveAnswerKey() {
-  if (!state.answerKey) { alert('ยังไม่ได้ตั้งเฉลย'); return; }
-  const filled = state.answerKey.filter(c => c !== null && c !== undefined).length;
-  if (filled < state.questionCount) {
-    if (!confirm(`ยังตั้งเฉลยไม่ครบ (${filled}/${state.questionCount} ข้อ)\nบันทึกเลยหรือไม่?`)) return;
-  }
-  saveState();
-  alert('บันทึกเฉลยแล้ว');
-  goHome();
-}
-
+// ==================== PRINT ====================
 function openPrintTemplate() {
-  const html = generatePrintTemplate();
+  const s = getCurrentSubject();
+  const html = generatePrintTemplate(s);
   const w = window.open('', '_blank');
   if (!w) { alert('กรุณาอนุญาต popup แล้วคลิกอีกครั้ง'); return; }
   w.document.open();
@@ -808,46 +1388,79 @@ function openPrintTemplate() {
   w.document.close();
 }
 
-function generatePrintTemplate() {
-  const questionCount = state.questionCount;
-  const choiceCount = state.choiceCount;
+function generatePrintTemplate(subject) {
+  const { questionCount, choiceCount, choiceLabels } = subject;
   const bubbles = getBubbles(questionCount, choiceCount);
+  const columnHeaders = getColumnHeaders(questionCount, choiceCount);
   const W = 210, H = 297;
   const markerSize = 0.04 * W;
-  const markersHtml = ['TL','TR','BL','BR'].map(k => {
+
+  const markersHtml = ['TL', 'TR', 'BL', 'BR'].map(k => {
     const m = TEMPLATE.markers[k];
-    return `<div class="marker" style="left:${m.x*W - markerSize/2}mm;top:${m.y*H - markerSize/2}mm;width:${markerSize}mm;height:${markerSize}mm;"></div>`;
+    return `<div class="marker" style="left:${m.x * W - markerSize / 2}mm;top:${m.y * H - markerSize / 2}mm;width:${markerSize}mm;height:${markerSize}mm;"></div>`;
   }).join('');
+
+  const headerHtml = `
+    <div class="info-row" style="top:${0.085 * H}mm;">
+      <span class="info-label">ชื่อ-สกุล</span>
+      <span class="info-line" style="width:170mm;"></span>
+    </div>
+    <div class="info-row" style="top:${0.125 * H}mm;">
+      <span class="info-label">ชั้น</span>
+      <span class="info-line" style="width:35mm;"></span>
+      <span class="info-label">วิชา</span>
+      <span class="info-line" style="width:110mm;"></span>
+    </div>
+  `;
+
+  const colHeadersHtml = columnHeaders.map(h => {
+    const label = getChoiceLabel(h.choice, choiceLabels);
+    return `<div class="col-header" style="left:${h.x * W - 2}mm;top:${h.y * H - 3}mm;">${label}</div>`;
+  }).join('');
+
   const bubbleR = TEMPLATE.grid.bubbleRadius * W;
   const bubbleDiam = bubbleR * 2;
+  let bubblesHtml = '';
   const byQ = {};
   for (const b of bubbles) { if (!byQ[b.q]) byQ[b.q] = []; byQ[b.q].push(b); }
-  let bubblesHtml = '';
   for (const q in byQ) {
     const firstB = byQ[q][0];
-    bubblesHtml += `<div class="qnum" style="left:${firstB.x*W - 12}mm;top:${firstB.y*H - 2.5}mm;">${q}.</div>`;
+    bubblesHtml += `<div class="qnum" style="left:${firstB.x * W - 9}mm;top:${firstB.y * H - 2}mm;">${q}.</div>`;
     for (const b of byQ[q]) {
-      const letter = String.fromCharCode(65 + b.choice);
-      bubblesHtml += `<div class="bubble" style="left:${b.x*W - bubbleR}mm;top:${b.y*H - bubbleR}mm;width:${bubbleDiam}mm;height:${bubbleDiam}mm;">${letter}</div>`;
+      bubblesHtml += `<div class="bubble" style="left:${b.x * W - bubbleR}mm;top:${b.y * H - bubbleR}mm;width:${bubbleDiam}mm;height:${bubbleDiam}mm;"></div>`;
     }
   }
+
   return `<!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<title>กระดาษคำตอบ</title>
+<title>กระดาษคำตอบ - ${subject.name || ''}</title>
 <style>
 @page { size: A4; margin: 0; }
-body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0; font-family: 'Sarabun', Arial, sans-serif; }
 .page { position: relative; width: 210mm; height: 297mm; background: white; }
 .marker { position: absolute; background: black; }
-.bubble { position: absolute; border: 0.5mm solid black; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.2mm; color: #666; box-sizing: border-box; background: white; }
-.qnum { position: absolute; font-size: 3.5mm; font-weight: bold; color: black; }
-@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.info-row { position: absolute; left: 12mm; right: 12mm; display: flex; align-items: flex-end; font-size: 4mm; }
+.info-label { white-space: nowrap; margin-right: 2mm; }
+.info-line { border-bottom: 0.3mm solid #333; height: 5mm; }
+.col-header { position: absolute; font-size: 3.5mm; font-weight: bold; color: black; }
+.qnum { position: absolute; font-size: 3mm; font-weight: bold; color: black; text-align: right; width: 7mm; }
+.bubble { position: absolute; border: 0.4mm solid black; border-radius: 50%; background: white; }
+@media print {
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { page-break-after: always; }
+}
 </style>
 </head>
 <body>
-<div class="page">${markersHtml}${bubblesHtml}</div>
+<div class="page">
+  ${markersHtml}
+  ${headerHtml}
+  ${colHeadersHtml}
+  ${bubblesHtml}
+</div>
 </body>
 </html>`;
 }
