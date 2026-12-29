@@ -61,23 +61,22 @@ body {
 .form-field .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
 
 .camera-area { position: relative; background: black; border-radius: 16px; overflow: hidden; margin-bottom: 16px; aspect-ratio: 4/3; }
-.camera-area video { width: 100%; height: 100%; object-fit: cover; }
-.guide-overlay { position: absolute; inset: 20px; border: 3px dashed rgba(255,255,255,0.7); border-radius: 12px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px; pointer-events: none; }
+.camera-area video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera-area canvas#overlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.guide-overlay { position: absolute; inset: 20px; border: 3px dashed rgba(255,255,255,0.5); border-radius: 12px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px; pointer-events: none; z-index: 4; }
 .guide-text { color: white; background: rgba(0,0,0,0.6); padding: 8px 16px; border-radius: 20px; font-size: 13px; text-align: center; }
-.stream-indicator {
+.ac-status {
   position: absolute; top: 16px; left: 16px;
-  background: rgba(0,0,0,0.7); color: white; padding: 6px 12px; border-radius: 20px;
-  font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px;
+  background: rgba(107,114,128,0.9); color: white;
+  padding: 6px 12px; border-radius: 20px;
+  font-size: 12px; font-weight: 600; z-index: 6;
+  max-width: calc(100% - 120px);
+  transition: background 0.2s;
 }
-.stream-indicator .pulse {
-  width: 8px; height: 8px; background: #22c55e; border-radius: 50%;
-  animation: pulse 1.5s ease-in-out infinite;
-}
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 .stream-counter {
   position: absolute; top: 16px; right: 16px;
   background: rgba(0,0,0,0.7); color: white; padding: 6px 12px; border-radius: 20px;
-  font-size: 12px; font-weight: 600;
+  font-size: 12px; font-weight: 600; z-index: 6;
 }
 
 .btn-primary, .btn-secondary, .btn-danger, .btn-stream {
@@ -232,13 +231,8 @@ const STORAGE_KEY = 'omr-checker-v5';
 const PAPER_QUESTION_COUNT = 60;
 const PAPER_CHOICE_COUNT = 5;
 
-function genId() {
-  return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-}
-
-function getCurrentSubject() {
-  return state.subjects.find(s => s.id === state.currentSubjectId) || null;
-}
+function genId() { return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
+function getCurrentSubject() { return state.subjects.find(s => s.id === state.currentSubjectId) || null; }
 
 function loadState() {
   try {
@@ -289,33 +283,22 @@ function saveState() {
 function createDefaultSubject() {
   return {
     id: genId(), name: '', grade: '',
-    questionCount: PAPER_QUESTION_COUNT,
-    choiceCount: PAPER_CHOICE_COUNT,
-    choiceLabels: 'A-E',
+    questionCount: PAPER_QUESTION_COUNT, choiceCount: PAPER_CHOICE_COUNT, choiceLabels: 'A-E',
     multiMark: 0, pointsPerQuestion: 1.0,
     questionPoints: new Array(PAPER_QUESTION_COUNT).fill(null),
     answerKey: initAnswerKey(PAPER_QUESTION_COUNT),
     createdAt: Date.now(),
   };
 }
-
 function initAnswerKey(qCount) { return Array.from({ length: qCount }, () => []); }
-
 function resizeKey(key, newLen) {
   if (!key) key = [];
   if (key.length === newLen) return key;
   if (key.length < newLen) return [...key, ...Array.from({ length: newLen - key.length }, () => [])];
   return key.slice(0, newLen);
 }
-
-function cleanKey(key, choiceCount) {
-  return key.map(arr => (arr || []).filter(c => c < choiceCount));
-}
-
-function trimKeyToMultiMark(key, multiMark) {
-  const n = multiMark === 0 ? 1 : multiMark;
-  return key.map(arr => (arr || []).slice(0, n));
-}
+function cleanKey(key, choiceCount) { return key.map(arr => (arr || []).filter(c => c < choiceCount)); }
+function trimKeyToMultiMark(key, multiMark) { const n = multiMark === 0 ? 1 : multiMark; return key.map(arr => (arr || []).slice(0, n)); }
 
 function getChoiceLabel(choice, labelType) {
   if (labelType === 'A-E' || labelType === 'A-D') return String.fromCharCode(65 + choice);
@@ -323,50 +306,30 @@ function getChoiceLabel(choice, labelType) {
   if (labelType === '1-5' || labelType === '1-4') return String(choice + 1);
   return String.fromCharCode(65 + choice);
 }
-
 function formatChoicesForDisplay(choices, labelType) {
   if (!choices || choices.length === 0) return '—';
   return choices.map(c => getChoiceLabel(c, labelType)).join(',');
 }
-
-function countAnsweredKey(subject) {
-  return subject.answerKey.filter(arr => arr && arr.length > 0).length;
-}
-
+function countAnsweredKey(subject) { return subject.answerKey.filter(arr => arr && arr.length > 0).length; }
 function isKeyComplete(subject) {
   const n = subject.multiMark === 0 ? 1 : subject.multiMark;
   return subject.answerKey.every(arr => arr && arr.length === n);
 }
-
 function getQuestionPoints(subject, q) {
   const idx = q - 1;
   if (subject.questionPoints && subject.questionPoints[idx] != null) return subject.questionPoints[idx];
   return subject.pointsPerQuestion;
 }
-
 function getTotalPossiblePoints(subject) {
   let total = 0;
   for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
-    if (subject.answerKey[q - 1] && subject.answerKey[q - 1].length > 0) {
-      total += getQuestionPoints(subject, q);
-    }
+    if (subject.answerKey[q - 1] && subject.answerKey[q - 1].length > 0) total += getQuestionPoints(subject, q);
   }
   return +total.toFixed(2);
 }
+function getScoredQuestionCount(subject) { return subject.answerKey.filter(k => k && k.length > 0).length; }
 
-function getScoredQuestionCount(subject) {
-  return subject.answerKey.filter(k => k && k.length > 0).length;
-}
-
-// ==================== TEMPLATE v5.1 ====================
-// Sheet: 210 × 148.5mm (landscape A5) - 2-up on A4 portrait
-// Updated layout with school name in header:
-//   0-12mm: top margin + markers
-//   12-39mm: header box (logo + school name + fields)
-//   40-52mm: column labels (3 rows × 5 labels × 4 cols)
-//   52-124mm: bubble area (72mm / 15 rows = 4.8mm/row)
-//   125-137mm: instructions
-//   137.5-143.5mm: bottom markers
+// ==================== TEMPLATE ====================
 const TEMPLATE = {
   aspect: 210 / 148.5,
   markers: {
@@ -383,9 +346,7 @@ const TEMPLATE = {
   },
 };
 
-function getRowsPerColumn() {
-  return Math.ceil(PAPER_QUESTION_COUNT / TEMPLATE.grid.columns);
-}
+function getRowsPerColumn() { return Math.ceil(PAPER_QUESTION_COUNT / TEMPLATE.grid.columns); }
 
 function getBubbles() {
   const { columns, area, numberWidth } = TEMPLATE.grid;
@@ -434,8 +395,7 @@ function solveLinearSystem(A, b) {
 function computeHomography(src, dst) {
   const A = [], b = [];
   for (let i = 0; i < 4; i++) {
-    const { x, y } = src[i];
-    const { x: u, y: v } = dst[i];
+    const { x, y } = src[i]; const { x: u, y: v } = dst[i];
     A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
     A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
   }
@@ -448,7 +408,7 @@ function applyHomography(H, x, y) {
   return { x: (H[0] * x + H[1] * y + H[2]) / w, y: (H[3] * x + H[4] * y + H[5]) / w };
 }
 
-// ==================== OMR ENGINE ====================
+// ==================== OMR ENGINE (v5.2 tuned) ====================
 function toGrayscale(imageData) {
   const { data, width, height } = imageData;
   const gray = new Uint8Array(width * height);
@@ -545,9 +505,29 @@ function validateMarkers(markers) {
   return ratio > 0.55 && ratio < 1.8;
 }
 
+// NEW: marker position check ±5%
+function checkMarkerPositions(markers, w, h) {
+  const m = 0.05;
+  const tl = markers.TL, tr = markers.TR, bl = markers.BL, br = markers.BR;
+  if (!tl || !tr || !bl || !br) return false;
+  if (tl.x > w * (0.5 + m) || tl.y > h * (0.5 + m)) return false;
+  if (tr.x < w * (0.5 - m) || tr.y > h * (0.5 + m)) return false;
+  if (bl.x > w * (0.5 + m) || bl.y < h * (0.5 - m)) return false;
+  if (br.x < w * (0.5 - m) || br.y < h * (0.5 - m)) return false;
+  return true;
+}
+
+function computeMarkerDiff(m1, m2, w, h) {
+  const d = Math.hypot(m1.TL.x - m2.TL.x, m1.TL.y - m2.TL.y) +
+            Math.hypot(m1.TR.x - m2.TR.x, m1.TR.y - m2.TR.y) +
+            Math.hypot(m1.BL.x - m2.BL.x, m1.BL.y - m2.BL.y) +
+            Math.hypot(m1.BR.x - m2.BR.x, m1.BR.y - m2.BR.y);
+  return d / 4 / Math.max(w, h);
+}
+
 function sampleBubble(gray, w, h, cx, cy, radius) {
   let sum = 0, count = 0;
-  const r = Math.max(2, Math.round(radius));
+  const r = Math.max(3, Math.round(radius));
   const r2 = r * r;
   const x0 = Math.max(0, Math.floor(cx - r));
   const x1 = Math.min(w - 1, Math.ceil(cx + r));
@@ -563,11 +543,11 @@ function sampleBubble(gray, w, h, cx, cy, radius) {
   return 1 - (sum / count) / 255;
 }
 
-function pickChoices(values, multiMark, choiceCount) {
+function pickChoices(values, multiMark, choiceCount, thresholdOverride) {
   const n = multiMark === 0 ? 1 : multiMark;
   const validValues = values.slice(0, choiceCount);
   if (validValues.length < n) return { choices: [], confidence: 0 };
-  const threshold = multiMark === 0 ? 0.35 : 0.30;
+  const threshold = thresholdOverride != null ? thresholdOverride : (multiMark === 0 ? 0.30 : 0.25);
   const sorted = validValues.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
   const nthVal = sorted[n - 1].v;
   if (nthVal < threshold) return { choices: [], confidence: Math.min(0.4, (nthVal / threshold) * 0.4) };
@@ -577,7 +557,7 @@ function pickChoices(values, multiMark, choiceCount) {
   return { choices: sorted.slice(0, n).map(x => x.i), confidence: Math.max(0, Math.min(1, confidence)) };
 }
 
-function processOMR(imageData, subject) {
+function processOMRInternal(imageData, subject, opts) {
   const { width: w, height: h } = imageData;
   const gray = toGrayscale(imageData);
   const markers = detectMarkers(gray, w, h);
@@ -594,7 +574,8 @@ function processOMR(imageData, subject) {
   const dst = [markers.TL, markers.TR, markers.BR, markers.BL];
   const H = computeHomography(src, dst);
   const bubbles = getBubbles();
-  const sampleRadius = Math.max(3, TEMPLATE.grid.bubbleRadius * w * 0.75);
+  const radiusMult = opts.radiusMult || 0.85;
+  const sampleRadius = Math.max(3, TEMPLATE.grid.bubbleRadius * w * radiusMult);
   const byQ = {};
   for (const b of bubbles) { if (!byQ[b.q]) byQ[b.q] = []; byQ[b.q].push(b); }
   const answers = [];
@@ -607,13 +588,29 @@ function processOMR(imageData, subject) {
       values.push(sampleBubble(gray, w, h, imgPos.x, imgPos.y, sampleRadius));
       positions.push({ x: imgPos.x, y: imgPos.y, choice: b.choice });
     }
-    const { choices, confidence } = pickChoices(values, subject.multiMark, subject.choiceCount);
+    const { choices, confidence } = pickChoices(values, subject.multiMark, subject.choiceCount, opts.threshold);
     answers.push({ q, choices, confidence, values, positions });
   }
   return { answers, markers };
 }
 
-function loadImageAsImageData(img, maxDim = 1200) {
+// processOMR with fallback for "too many blanks" (problem B)
+function processOMR(imageData, subject) {
+  let result = processOMRInternal(imageData, subject, { radiusMult: 0.85, threshold: null });
+  const keyCount = countAnsweredKey(subject);
+  const blankCount = result.answers.filter(a => a.choices.length === 0).length;
+  if (keyCount > 0 && blankCount > keyCount * 0.6) {
+    // Retry with sensitive params
+    try {
+      const r2 = processOMRInternal(imageData, subject, { radiusMult: 1.0, threshold: 0.20 });
+      const blankCount2 = r2.answers.filter(a => a.choices.length === 0).length;
+      if (blankCount2 < blankCount) result = r2;
+    } catch (e) {}
+  }
+  return result;
+}
+
+function loadImageAsImageData(img, maxDim = 1400) {
   const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
   const w = Math.round(img.width * scale);
   const h = Math.round(img.height * scale);
@@ -621,6 +618,32 @@ function loadImageAsImageData(img, maxDim = 1200) {
   canvas.width = w; canvas.height = h;
   canvas.getContext('2d').drawImage(img, 0, 0, w, h);
   return canvas.getContext('2d').getImageData(0, 0, w, h);
+}
+
+// ==================== QUALITY CHECKS ====================
+function calcBrightness(gray) {
+  let sum = 0;
+  for (let i = 0; i < gray.length; i++) sum += gray[i];
+  return sum / gray.length;
+}
+
+function calcBlur(gray, w, h) {
+  let sum = 0, sumSq = 0, count = 0;
+  for (let y = 1; y < h - 1; y++) {
+    const rowIdx = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const i = rowIdx + x;
+      const lap = gray[i - w - 1] + gray[i - w] + gray[i - w + 1] +
+                  gray[i - 1] - 8 * gray[i] + gray[i + 1] +
+                  gray[i + w - 1] + gray[i + w] + gray[i + w + 1];
+      sum += lap;
+      sumSq += lap * lap;
+      count++;
+    }
+  }
+  if (count === 0) return 0;
+  const mean = sum / count;
+  return sumSq / count - mean * mean;
 }
 
 // ==================== SCORING ====================
@@ -687,31 +710,48 @@ function generateAnnotatedCanvas() {
   return canvas;
 }
 
-// ==================== STREAM MODE ====================
-let streamLoop = null;
-let streamCooldownUntil = 0;
-let streamBusy = false;
+// ==================== SCAN LOOP (unified single + stream) ====================
+let scanLoop = null;
+let scanState = {
+  lastMarkers: null,
+  lockedMarkers: null,
+  stableFrames: 0,
+  locked: false,
+  busy: false,
+  cooldownUntil: 0,
+  brightness: 255,
+  blur: 0,
+  markers: null,
+  markerStatus: { TL: false, TR: false, BL: false, BR: false },
+};
 
-function startStreamMode() {
-  const s = getCurrentSubject();
-  if (!s) return goHome();
-  if (countAnsweredKey(s) === 0) { alert('ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'); return; }
-  state.scanMode = 'stream';
-  state.streamProcessedCount = 0;
-  state.screen = 'camera';
-  render();
-  startCamera().then(() => { streamCooldownUntil = 0; startStreamLoop(); });
+function resetScanState() {
+  scanState = {
+    lastMarkers: null, lockedMarkers: null, stableFrames: 0,
+    locked: false, busy: false, cooldownUntil: 0,
+    brightness: 255, blur: 0, markers: null,
+    markerStatus: { TL: false, TR: false, BL: false, BR: false },
+  };
 }
 
-function startStreamLoop() { stopStreamLoop(); streamLoop = setInterval(streamTick, 350); }
-function stopStreamLoop() { if (streamLoop) { clearInterval(streamLoop); streamLoop = null; } }
+function startScanLoop() {
+  stopScanLoop();
+  resetScanState();
+  scanLoop = setInterval(scanTick, 150);
+}
 
-async function streamTick() {
-  if (state.scanMode !== 'stream' || streamBusy) return;
-  if (Date.now() < streamCooldownUntil) return;
+function stopScanLoop() {
+  if (scanLoop) { clearInterval(scanLoop); scanLoop = null; }
+  scanState.locked = false;
+}
+
+async function scanTick() {
+  if (scanState.busy) return;
+  if (state.screen !== 'camera') return;
+  if (Date.now() < scanState.cooldownUntil) return;
   const video = document.getElementById('video');
   if (!video || !video.videoWidth) return;
-  streamBusy = true;
+  scanState.busy = true;
   try {
     const scale = 480 / Math.max(video.videoWidth, video.videoHeight);
     const w = Math.round(video.videoWidth * scale);
@@ -721,20 +761,177 @@ async function streamTick() {
     c.getContext('2d').drawImage(video, 0, 0, w, h);
     const small = c.getContext('2d').getImageData(0, 0, w, h);
     const gray = toGrayscale(small);
+
+    scanState.brightness = calcBrightness(gray);
+    scanState.blur = calcBlur(gray, w, h);
+
     const markers = detectMarkers(gray, w, h);
-    if (!markers) return;
-    if (!validateMarkers(markers)) return;
-    await processStreamFrame(video);
+    let valid = false;
+    let markerStatus = { TL: false, TR: false, BL: false, BR: false };
+
+    if (markers && validateMarkers(markers) && checkMarkerPositions(markers, w, h)) {
+      valid = true;
+      markerStatus = { TL: true, TR: true, BL: true, BR: true };
+      if (scanState.lastMarkers) {
+        const diff = computeMarkerDiff(markers, scanState.lastMarkers, w, h);
+        if (diff < 0.025) scanState.stableFrames++;
+        else scanState.stableFrames = Math.max(0, scanState.stableFrames - 2);
+      } else {
+        scanState.stableFrames = 1;
+      }
+      scanState.lastMarkers = markers;
+    } else {
+      scanState.stableFrames = 0;
+      scanState.lastMarkers = markers;
+      if (markers) {
+        markerStatus = { TL: !!markers.TL, TR: !!markers.TR, BL: !!markers.BL, BR: !!markers.BR };
+      }
+    }
+    scanState.markers = markers;
+    scanState.markerStatus = markerStatus;
+
+    // If locked and markers moved → unlock
+    if (scanState.locked) {
+      if (!valid || !markers) {
+        scanState.locked = false;
+        scanState.stableFrames = 0;
+      } else if (scanState.lockedMarkers) {
+        const lockDiff = computeMarkerDiff(markers, scanState.lockedMarkers, w, h);
+        if (lockDiff > 0.04) {
+          scanState.locked = false;
+          scanState.stableFrames = 0;
+        }
+      }
+    }
+
+    drawOverlay(video);
+
+    const requiredStable = state.scanMode === 'stream' ? 8 : 12;
+    const qualityOk = scanState.brightness >= 60 && scanState.brightness <= 220 && scanState.blur >= 30;
+
+    if (valid && scanState.stableFrames >= requiredStable && qualityOk && !scanState.locked) {
+      scanState.locked = true;
+      scanState.lockedMarkers = markers;
+      if (state.scanMode === 'stream') {
+        await processStreamCapture(video);
+        scanState.locked = false;
+        scanState.stableFrames = 0;
+        scanState.cooldownUntil = Date.now() + 1500;
+      } else {
+        // single mode: countdown 0.5s
+        beep(1000, 100);
+        setTimeout(() => {
+          if (state.screen === 'camera' && scanState.locked && state.scanMode === 'single') {
+            scanState.locked = false;
+            scanState.stableFrames = 0;
+            stopScanLoop();
+            capturePhoto();
+          }
+        }, 500);
+      }
+    }
   } catch (e) {
-    console.warn('stream error', e);
+    console.warn('scanTick error', e);
   } finally {
-    streamBusy = false;
+    scanState.busy = false;
   }
 }
 
-async function processStreamFrame(video) {
+function videoToDisplay(vx, vy, video, displayW, displayH) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const scale = Math.max(displayW / vw, displayH / vh);
+  const rw = vw * scale, rh = vh * scale;
+  const ox = (displayW - rw) / 2, oy = (displayH - rh) / 2;
+  return { x: vx * scale + ox, y: vy * scale + oy };
+}
+
+function drawOverlay(video) {
+  const canvas = document.getElementById('overlayCanvas');
+  if (!canvas) return;
+  const displayW = canvas.clientWidth;
+  const displayH = canvas.clientHeight;
+  if (displayW < 1 || displayH < 1) return;
+  if (canvas.width !== displayW || canvas.height !== displayH) {
+    canvas.width = displayW;
+    canvas.height = displayH;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, displayW, displayH);
+
+  // Draw marker boxes
+  if (scanState.markers) {
+    const boxSize = Math.min(displayW, displayH) * 0.09;
+    for (const key of ['TL', 'TR', 'BL', 'BR']) {
+      const m = scanState.markers[key];
+      if (!m) continue;
+      const p = videoToDisplay(m.x, m.y, video, displayW, displayH);
+      const isOk = scanState.markerStatus[key];
+      ctx.strokeStyle = isOk ? '#22c55e' : '#eab308';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(p.x - boxSize / 2, p.y - boxSize / 2, boxSize, boxSize);
+      ctx.fillStyle = isOk ? '#22c55e' : '#eab308';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(key, p.x, p.y - boxSize / 2 - 5);
+    }
+  }
+
+  // Stability progress
+  const requiredStable = state.scanMode === 'stream' ? 8 : 12;
+  if (scanState.stableFrames > 0 && scanState.stableFrames < requiredStable) {
+    const barW = displayW * 0.7;
+    const barH = 8;
+    const barX = (displayW - barW) / 2;
+    const barY = displayH - 90;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(barX, barY, barW * (scanState.stableFrames / requiredStable), barH);
+  }
+
+  // Quality warning
+  let warning = null;
+  if (scanState.brightness < 60) warning = '⚠ แสงน้อยเกินไป — เพิ่มแสง';
+  else if (scanState.brightness > 220) warning = '⚠ แสงจ้าเกินไป — หลบแสง';
+  else if (scanState.blur < 30) warning = '⚠ ภาพเบลอ — ถือนิ่ง';
+
+  if (warning) {
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.85)';
+    ctx.fillRect(0, displayH / 2 - 25, displayW, 50);
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(warning, displayW / 2, displayH / 2 + 5);
+  }
+
+  // Status text
+  const statusEl = document.getElementById('acStatus');
+  if (statusEl) {
+    if (scanState.locked) {
+      statusEl.textContent = '✓ พร้อมถ่าย! กำลังถ่าย...';
+      statusEl.style.background = 'rgba(34, 197, 94, 0.95)';
+    } else if (scanState.stableFrames >= requiredStable) {
+      statusEl.textContent = '✓ พร้อม';
+      statusEl.style.background = 'rgba(34, 197, 94, 0.95)';
+    } else if (scanState.markers) {
+      const found = ['TL', 'TR', 'BL', 'BR'].filter(k => scanState.markerStatus[k]).length;
+      if (found === 4) {
+        statusEl.textContent = `● จับได้ 4/4 — นิ่ง ${scanState.stableFrames}/${requiredStable}`;
+        statusEl.style.background = 'rgba(234, 179, 8, 0.95)';
+      } else {
+        statusEl.textContent = `● พบ marker ${found}/4`;
+        statusEl.style.background = 'rgba(107, 114, 128, 0.9)';
+      }
+    } else {
+      statusEl.textContent = '● กำลังค้นหา marker...';
+      statusEl.style.background = 'rgba(107, 114, 128, 0.9)';
+    }
+  }
+}
+
+async function processStreamCapture(video) {
   const s = getCurrentSubject();
-  const scale = Math.min(1, 1200 / Math.max(video.videoWidth, video.videoHeight));
+  const scale = Math.min(1, 1400 / Math.max(video.videoWidth, video.videoHeight));
   const w = Math.round(video.videoWidth * scale);
   const h = Math.round(video.videoHeight * scale);
   const canvas = document.createElement('canvas');
@@ -757,7 +954,6 @@ async function processStreamFrame(video) {
   saveState();
   state.streamProcessedCount++;
   updateStreamCounter();
-  streamCooldownUntil = Date.now() + 2200;
 }
 
 function showStreamToast(scored) {
@@ -808,10 +1004,12 @@ function render() {
   };
   app.innerHTML = (screens[state.screen] || renderHome)();
   if (state.screen === 'result') setTimeout(renderAnnotatedPreview, 50);
-  if (state.screen === 'camera' || state.screen === 'cameraKey') setTimeout(() => {
-    const v = document.getElementById('video');
-    if (v && cameraStream) v.srcObject = cameraStream;
-  }, 50);
+  if (state.screen === 'camera' || state.screen === 'cameraKey') {
+    setTimeout(() => {
+      const v = document.getElementById('video');
+      if (v && cameraStream) v.srcObject = cameraStream;
+    }, 50);
+  }
 }
 
 function renderHome() {
@@ -866,10 +1064,8 @@ function renderSchoolSettings() {
         onchange="saveSchoolName(this.value)">
       <div class="hint">แสดงใน header ของกระดาษคำตอบ (บรรทัดบนสุด)</div>
     </div>
-    <div class="info-box">
-      <strong>โลโก้โรงเรียน</strong> จะแสดงในช่อง header ของกระดาษคำตอบ (มุมซ้าย)<br>
-      รองรับไฟล์ PNG/JPG — แนะนำขนาดสี่เหลี่ยมจัตุรัส (ไม่เกิน 500×500 px)
-    </div>
+    <div class="info-box"><strong>โลโก้โรงเรียน</strong> จะแสดงในช่อง header ของกระดาษคำตอบ (มุมซ้าย)<br>
+      รองรับไฟล์ PNG/JPG — แนะนำขนาดสี่เหลี่ยมจัตุรัส (ไม่เกิน 500×500 px)</div>
     <div class="logo-preview">
       ${state.schoolLogo ? `<img src="${state.schoolLogo}" alt="logo">` : `<div class="placeholder">🏫</div>`}
     </div>
@@ -884,10 +1080,7 @@ function renderSchoolSettings() {
   </div>`;
 }
 
-function saveSchoolName(value) {
-  state.schoolName = value.trim();
-  saveState();
-}
+function saveSchoolName(value) { state.schoolName = value.trim(); saveState(); }
 
 function onLogoSelect(e) {
   const file = e.target.files[0];
@@ -915,12 +1108,7 @@ function onLogoSelect(e) {
   reader.readAsDataURL(file);
 }
 
-function clearLogo() {
-  if (!confirm('ลบโลโก้โรงเรียน?')) return;
-  state.schoolLogo = null;
-  saveState();
-  render();
-}
+function clearLogo() { if (!confirm('ลบโลโก้โรงเรียน?')) return; state.schoolLogo = null; saveState(); render(); }
 
 function renderSubjectHome() {
   const s = getCurrentSubject();
@@ -935,8 +1123,7 @@ function renderSubjectHome() {
       <h1>${s.name || 'ไม่มีชื่อ'}</h1>
     </header>
     <div class="review-summary">
-      ${s.grade ? `ชั้น: ${s.grade} · ` : ''}
-      ${s.multiMark > 0 ? `ฝนข้อละ ${s.multiMark} ตัวเลือก` : 'ฝนข้อละ 1 ตัวเลือก'}
+      ${s.grade ? `ชั้น: ${s.grade} · ` : ''}${s.multiMark > 0 ? `ฝนข้อละ ${s.multiMark} ตัวเลือก` : 'ฝนข้อละ 1 ตัวเลือก'}
     </div>
     ${!canScan
       ? `<div class="info-box"><strong>⚠ ยังไม่มีเฉลย:</strong> ไปที่ "ตั้งเฉลย" เพื่อเริ่มต้น</div>`
@@ -947,12 +1134,12 @@ function renderSubjectHome() {
       <button class="menu-btn primary" onclick="goCamera()" ${canScan ? '' : 'disabled'}>
         <span class="icon">📷</span>
         <div><span class="label">ตรวจทีละแผ่น</span>
-        <span class="desc">${canScan ? 'ถ่ายภาพ → ตรวจ → ดูผล' : 'ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'}</span></div>
+        <span class="desc">${canScan ? 'เล็ง → ระบบถ่ายอัตโนมัติเมื่อพร้อม' : 'ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'}</span></div>
       </button>
-      <button class="menu-btn stream" onclick="startStreamMode()" ${canScan ? '' : 'disabled'}>
+      <button class="menu-btn stream" onclick="switchToStreamMode()" ${canScan ? '' : 'disabled'}>
         <span class="icon">⚡</span>
         <div><span class="label">ตรวจต่อเนื่อง (Non-stop)</span>
-        <span class="desc">${canScan ? 'สแกนอัตโนมัติ ไม่ต้องกดถ่าย' : 'ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'}</span></div>
+        <span class="desc">${canScan ? 'สแกนอัตโนมัติ บันทึกทันที' : 'ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'}</span></div>
       </button>
       <button class="menu-btn" onclick="goAnswerKey()">
         <span class="icon">📝</span>
@@ -961,7 +1148,7 @@ function renderSubjectHome() {
       <button class="menu-btn" onclick="goPrint()">
         <span class="icon">🖨️</span>
         <div><span class="label">พิมพ์กระดาษคำตอบ</span>
-        <span class="desc">2 แผ่น/หน้า A4 · 60 ข้อ · มีโลโก้ + ชื่อโรงเรียน</span></div>
+        <span class="desc">2 แผ่น/หน้า A4 · 60 ข้อ</span></div>
       </button>
       <button class="menu-btn" onclick="editSubject('${s.id}')">
         <span class="icon">✏️</span>
@@ -1022,23 +1209,26 @@ function renderCamera() {
     </header>
     <div class="camera-area">
       <video id="video" autoplay playsinline muted></video>
-      ${isStream ? `<div class="stream-indicator"><span class="pulse"></span>กำลังสแกน...</div>
-        <div class="stream-counter" id="streamCounter">✓ ${state.streamProcessedCount} แผ่น</div>` : ''}
+      <canvas id="overlayCanvas"></canvas>
       <div class="guide-overlay"><div class="guide-text">
-        ${isStream ? 'วางกระดาษ (ที่ตัดแล้ว) ในกรอบ<br>ระบบสแกนอัตโนมัติ' : 'วางกระดาษ (ที่ตัดแล้ว) ให้เห็นมุม 4 ด้าน'}
+        ${isStream ? 'วางกระดาษ (ที่ตัดแล้ว) ในกรอบ<br>ระบบสแกนอัตโนมัติ' : 'วางกระดาษ (ที่ตัดแล้ว)<br>ระบบจะถ่ายอัตโนมัติเมื่อพร้อม'}
       </div></div>
+      <div class="ac-status" id="acStatus">● กำลังค้นหา marker...</div>
+      ${isStream ? `<div class="stream-counter" id="streamCounter">✓ ${state.streamProcessedCount} แผ่น</div>` : ''}
     </div>
     ${isStream ? `
       <div class="stack">
-        <div class="info-box">⚡ <strong>โหมดต่อเนื่อง:</strong> สแกนอัตโนมัติ<br><strong>⚠ ต้องตัดกระดาษตามเส้นประก่อนสแกน</strong></div>
+        <div class="info-box">⚡ <strong>โหมดต่อเนื่อง:</strong> วางกระดาษ → ระบบสแกนอัตโนมัติ<br>
+          <strong>⚠ ต้องตัดกระดาษตามเส้นประก่อนสแกน</strong></div>
         <button class="btn-danger" onclick="exitCamera()">⏹ หยุดสแกน</button>
       </div>
     ` : `
       <div class="stack">
         <div class="info-box" style="background:#dbeafe;color:#1e40af;">
-          <strong>📋 คำแนะนำ:</strong> ตัดกระดาษตามเส้นประกลางหน้าก่อนสแกน (แต่ละแผ่น 210×148.5 มม.)
+          <strong>📋 คำแนะนำ:</strong> ตัดกระดาษก่อน · วางให้เห็นมุม 4 ด้าน<br>
+          ระบบจะถ่ายอัตโนมัติเมื่อ marker ครบ + นิ่ง + คุณภาพดี
         </div>
-        <button class="btn-primary" onclick="capturePhoto()">📸 ถ่ายภาพ</button>
+        <button class="btn-primary" onclick="manualCapture()">📸 ถ่ายเอง</button>
         <label class="btn-secondary" style="cursor:pointer;position:relative;">
           📁 เลือกจากแกลเลอรี
           <input type="file" accept="image/*" onchange="onFileSelect(event)" style="position:absolute;opacity:0;inset:0;cursor:pointer;">
@@ -1301,8 +1491,7 @@ function renderPrint() {
     </header>
     <div class="info-box">
       <strong>⚠ สำคัญ:</strong> พิมพ์ที่ <strong>100% (Actual size)</strong> และเปิด <strong>Background graphics</strong><br>
-      <strong>📐 รูปแบบ:</strong> A4 portrait · <strong>2 แผ่น/หน้า</strong> (ตัดตามเส้นประ)<br>
-      <strong>📋 องค์ประกอบ:</strong> โลโก้ · ชื่อโรงเรียน · ช่อง ชื่อ/สกุล/ชั้น/วิชา/ชุด · 60 ข้อ · 4 คอลัมน์ · ป้าย 3 แถว · คำแนะนำท้าย
+      <strong>📐 รูปแบบ:</strong> A4 portrait · <strong>2 แผ่น/หน้า</strong> (ตัดตามเส้นประ)
     </div>
     ${!state.schoolLogo ? `<div class="info-box" style="background:#dbeafe;color:#1e40af;">💡 ยังไม่ได้อัปโหลดโลโก้โรงเรียน — ไปที่ <strong>หน้าหลัก → ตั้งค่าโรงเรียน</strong></div>` : ''}
     <div class="review-summary">
@@ -1370,17 +1559,51 @@ function deleteSubject(id) {
 }
 
 // ==================== NAVIGATION ====================
-function exitCamera() { stopCamera(); stopStreamLoop(); state.scanMode = 'single'; state.currentAnswers = null; state.currentImageData = null; state.screen = 'subjectHome'; render(); }
+function exitCamera() {
+  stopCamera();
+  stopScanLoop();
+  state.scanMode = 'single';
+  state.currentAnswers = null;
+  state.currentImageData = null;
+  state.screen = 'subjectHome';
+  render();
+}
 function exitKeyCamera() { stopCamera(); state.screen = 'answerKey'; render(); }
-function goHome() { stopCamera(); stopStreamLoop(); state.scanMode = 'single'; state.screen = 'home'; render(); }
-function goSubjectHome() { stopCamera(); stopStreamLoop(); state.scanMode = 'single'; state.screen = 'subjectHome'; render(); }
+function goHome() { stopCamera(); stopScanLoop(); state.scanMode = 'single'; state.screen = 'home'; render(); }
+function goSubjectHome() { stopCamera(); stopScanLoop(); state.scanMode = 'single'; state.screen = 'subjectHome'; render(); }
+
 function goCamera() {
   const s = getCurrentSubject();
   if (!s) return goHome();
   if (countAnsweredKey(s) === 0) { alert('ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'); return; }
-  state.scanMode = 'single'; state.screen = 'camera'; render(); startCamera();
+  state.scanMode = 'single';
+  state.screen = 'camera';
+  render();
+  startCamera().then(() => { startScanLoop(); });
 }
-function switchToStream() { state.scanMode = 'stream'; state.streamProcessedCount = 0; render(); streamCooldownUntil = 0; startStreamLoop(); }
+
+function switchToStreamMode() {
+  const s = getCurrentSubject();
+  if (!s) return goHome();
+  if (countAnsweredKey(s) === 0) { alert('ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'); return; }
+  state.scanMode = 'stream';
+  state.streamProcessedCount = 0;
+  state.screen = 'camera';
+  render();
+  startCamera().then(() => { startScanLoop(); });
+}
+
+function switchToStream() {
+  // called from single mode button
+  const s = getCurrentSubject();
+  if (!s) return;
+  stopScanLoop();
+  state.scanMode = 'stream';
+  state.streamProcessedCount = 0;
+  render();
+  startCamera().then(() => { startScanLoop(); });
+}
+
 function goAnswerKey() { state.screen = 'answerKey'; render(); }
 function goPointsEditor() { state.screen = 'pointsEditor'; render(); }
 function goKeyCamera() { state.screen = 'cameraKey'; render(); startCamera(); }
@@ -1393,18 +1616,27 @@ let cameraStream = null;
 
 async function startCamera() {
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
   } catch (e) {
-    try { cameraStream = await navigator.mediaDevices.getUserMedia({ video: true }); } catch (e2) { return; }
+    try { cameraStream = await navigator.mediaDevices.getUserMedia({ video: true }); }
+    catch (e2) { return; }
   }
   const v = document.getElementById('video');
   if (v) v.srcObject = cameraStream;
 }
 function stopCamera() { if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; } }
 
+function manualCapture() {
+  stopScanLoop();
+  capturePhoto();
+}
+
 function capturePhoto() {
   const video = document.getElementById('video');
   if (!video || !video.videoWidth) { alert('กล้องยังไม่พร้อม'); return; }
+  beep(1200, 80);
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
   canvas.getContext('2d').drawImage(video, 0, 0);
@@ -1419,6 +1651,7 @@ function capturePhoto() {
 function onFileSelect(e) {
   const file = e.target.files[0];
   if (!file) return;
+  stopScanLoop();
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => { URL.revokeObjectURL(url); processPhoto(img); };
@@ -1431,7 +1664,7 @@ async function processPhoto(img) {
   await new Promise(r => setTimeout(r, 50));
   try {
     const s = getCurrentSubject();
-    const imageData = loadImageAsImageData(img, 1200);
+    const imageData = loadImageAsImageData(img, 1400);
     const result = processOMR(imageData, s);
     state.currentImageData = imageData;
     state.currentAnswers = result.answers;
@@ -1477,7 +1710,7 @@ async function processKeyPhoto(img) {
   await new Promise(r => setTimeout(r, 50));
   try {
     const s = getCurrentSubject();
-    const imageData = loadImageAsImageData(img, 1200);
+    const imageData = loadImageAsImageData(img, 1400);
     const result = processOMR(imageData, s);
     let filled = 0;
     for (const a of result.answers) {
@@ -1568,9 +1801,7 @@ function setQuestionPoints(q, value) {
   else s.questionPoints[q - 1] = v;
   saveState(); render();
 }
-
 function clearQuestionPoints(q) { const s = getCurrentSubject(); s.questionPoints[q - 1] = null; saveState(); render(); }
-
 function resetAllPoints() {
   const s = getCurrentSubject();
   if (!confirm(`ใช้ค่าปริยาย (${s.pointsPerQuestion}) กับทุกข้อ?`)) return;
@@ -1630,7 +1861,6 @@ function saveToHistory() {
   alert('บันทึกประวัติแล้ว');
   goSubjectHome();
 }
-
 function viewHistory(idx) { state.historyDetail = state.history[idx]; state.screen = 'historyDetail'; render(); }
 
 // ==================== DOWNLOAD ====================
@@ -1655,7 +1885,7 @@ function downloadAnnotatedImage() {
   }, 'image/png');
 }
 
-// ==================== PRINT (v5.1 - FIXED 2-UP) ====================
+// ==================== PRINT (unchanged from v5.1) ====================
 function openPrintTemplate() {
   const s = getCurrentSubject();
   const html = generatePrintTemplate(s);
@@ -1675,56 +1905,23 @@ function generatePrintTemplate(subject) {
 * { box-sizing: border-box; }
 body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, sans-serif; }
 .page { position: relative; width: 210mm; height: 297mm; background: white; overflow: hidden; }
-.sheet {
-  position: absolute; left: 0;
-  width: 210mm; height: 148.5mm; background: white;
-  overflow: hidden;
-}
-.cut-line {
-  position: absolute; left: 0; right: 0;
-  top: 148.5mm;
-  border-top: 0.3mm dashed #999;
-  z-index: 10;
-}
-.cut-label {
-  position: absolute; right: 8mm; top: 148.2mm;
-  font-size: 2.5mm; color: #999; background: white; padding: 0 2mm; z-index: 11;
-}
+.sheet { position: absolute; left: 0; width: 210mm; height: 148.5mm; background: white; overflow: hidden; }
+.cut-line { position: absolute; left: 0; right: 0; top: 148.5mm; border-top: 0.3mm dashed #999; z-index: 10; }
+.cut-label { position: absolute; right: 8mm; top: 148.2mm; font-size: 2.5mm; color: #999; background: white; padding: 0 2mm; z-index: 11; }
 .marker { position: absolute; background: black; }
 .header-box { position: absolute; border: 0.5mm solid black; border-radius: 3mm; }
 .logo-area { position: absolute; display: flex; align-items: center; justify-content: center; }
 .logo-area img { width: 100%; height: 100%; object-fit: contain; }
-.logo-placeholder {
-  width: 100%; height: 100%; border-radius: 50%;
-  background: #f3f4f6; border: 0.3mm dashed #9ca3af;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 2.5mm; color: #9ca3af; text-align: center;
-}
-.school-name {
-  position: absolute;
-  font-size: 3.2mm;
-  font-weight: bold;
-  color: black;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 158mm;
-}
+.logo-placeholder { width: 100%; height: 100%; border-radius: 50%; background: #f3f4f6; border: 0.3mm dashed #9ca3af; display: flex; align-items: center; justify-content: center; font-size: 2.5mm; color: #9ca3af; text-align: center; }
+.school-name { position: absolute; font-size: 3.2mm; font-weight: bold; color: black; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 158mm; }
 .field-row { position: absolute; display: flex; align-items: flex-end; font-size: 3.2mm; }
 .field-label { white-space: nowrap; margin-right: 1.5mm; }
 .field-line { border-bottom: 0.3mm solid black; height: 4mm; margin-right: 3mm; }
-.col-header-cell {
-  position: absolute; font-size: 2.2mm; font-weight: bold;
-  text-align: center; display: flex; align-items: center; justify-content: center;
-  background: #e5e7eb; color: #111; border: 0.2mm solid #d1d5db;
-}
+.col-header-cell { position: absolute; font-size: 2.2mm; font-weight: bold; text-align: center; display: flex; align-items: center; justify-content: center; background: #e5e7eb; color: #111; border: 0.2mm solid #d1d5db; }
 .qnum { position: absolute; font-size: 2.8mm; font-weight: bold; text-align: right; }
 .bubble { position: absolute; border: 0.3mm solid black; border-radius: 50%; background: white; }
 .instructions { position: absolute; font-size: 2mm; line-height: 1.35; color: #333; }
-@media print {
-  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .cut-line { border-top-color: #ccc; }
-}
+@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .cut-line { border-top-color: #ccc; } }
 </style>
 </head>
 <body>
@@ -1740,23 +1937,13 @@ body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, s
 
 function renderSheetHTML(subject, offsetTop) {
   const W = 210, H = 148.5;
-  const offsetY = offsetTop;
-
-  // Markers - NO offsetY on children (sheet handles it)
   const markerSize = 6;
-  const markers = [
-    [5, 5], [W - 5 - markerSize, 5],
-    [5, H - 5 - markerSize], [W - 5 - markerSize, H - 5 - markerSize],
-  ];
+  const markers = [[5, 5], [W - 5 - markerSize, 5], [5, H - 5 - markerSize], [W - 5 - markerSize, H - 5 - markerSize]];
   const markersHtml = markers.map(([x, y]) =>
     `<div class="marker" style="left:${x}mm;top:${y}mm;width:${markerSize}mm;height:${markerSize}mm;"></div>`
   ).join('');
-
-  // Header box: 12-39mm (27mm)
   const hx = 12, hy = 12, hw = 186, hh = 27;
   let headerHtml = `<div class="header-box" style="left:${hx}mm;top:${hy}mm;width:${hw}mm;height:${hh}mm;"></div>`;
-
-  // Logo: 22mm circle at (14, 14)
   const logoSize = 22;
   const logoX = 14, logoY = 14;
   if (state.schoolLogo) {
@@ -1764,31 +1951,19 @@ function renderSheetHTML(subject, offsetTop) {
   } else {
     headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY}mm;width:${logoSize}mm;height:${logoSize}mm;"><div class="logo-placeholder">LOGO</div></div>`;
   }
-
-  // School name at y=13mm
   if (state.schoolName) {
     headerHtml += `<div class="school-name" style="left:38mm;top:13mm;">${state.schoolName.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`;
   }
-
-  // Row 1: Name/Surname at y=19mm
   headerHtml += `<div class="field-row" style="left:38mm;top:19mm;">
     <span class="field-label">ชื่อ/Name</span><span class="field-line" style="width:38mm;"></span>
     <span class="field-label">ชื่อสกุล/Surname</span><span class="field-line" style="width:84mm;"></span>
   </div>`;
-
-  // Row 2: Class/Subject/Set at y=28mm
   headerHtml += `<div class="field-row" style="left:38mm;top:28mm;">
     <span class="field-label">ชั้น/Class</span><span class="field-line" style="width:26mm;"></span>
     <span class="field-label">วิชา/Subject</span><span class="field-line" style="width:54mm;"></span>
     <span class="field-label">ชุด/Set</span><span class="field-line" style="width:16mm;"></span>
   </div>`;
-
-  // Column headers: 40-52mm (12mm for 3 rows)
-  const labels3 = [
-    ['ก', 'ข', 'ค', 'ง', 'จ'],
-    ['A', 'B', 'C', 'D', 'E'],
-    ['1', '2', '3', '4', '5'],
-  ];
+  const labels3 = [['ก', 'ข', 'ค', 'ง', 'จ'], ['A', 'B', 'C', 'D', 'E'], ['1', '2', '3', '4', '5']];
   const grid = TEMPLATE.grid;
   const colWidthMM = (grid.area.x1 - grid.area.x0) * W / grid.columns;
   const colStartAbsMM = grid.area.x0 * W;
@@ -1807,13 +1982,10 @@ function renderSheetHTML(subject, offsetTop) {
         const cx = bubblesStart + spacing * (c + 0.5);
         const cellW = spacing * 0.85;
         const cellH = colHeaderRowHMM * 0.85;
-        const label = labels3[row][c];
-        colHeaderHtml += `<div class="col-header-cell" style="left:${cx - cellW / 2}mm;top:${rowY}mm;width:${cellW}mm;height:${cellH}mm;">${label}</div>`;
+        colHeaderHtml += `<div class="col-header-cell" style="left:${cx - cellW / 2}mm;top:${rowY}mm;width:${cellW}mm;height:${cellH}mm;">${labels3[row][c]}</div>`;
       }
     }
   }
-
-  // Bubbles: 52-124mm (72mm for 15 rows)
   let bubblesHtml = '';
   const bubbleRMM = grid.bubbleRadius * W;
   const bubbleDiamMM = bubbleRMM * 2;
@@ -1834,23 +2006,15 @@ function renderSheetHTML(subject, offsetTop) {
       bubblesHtml += `<div class="bubble" style="left:${cx - bubbleRMM}mm;top:${rowY - bubbleRMM}mm;width:${bubbleDiamMM}mm;height:${bubbleDiamMM}mm;"></div>`;
     }
   }
-
-  // Instructions: 125-137mm
   const instructionsHtml = `
     <div class="instructions" style="left:14mm;top:125mm;width:182mm;">
       <div><b>คำแนะนำ:</b></div>
       <div>• ใช้ดินสอหรือปากการะบายให้เต็มวง</div>
       <div>• ถ้าต้องการแก้ไขให้ลบให้สะอาดก่อนจึงระบายวงใหม่</div>
       <div>• ห้ามขีดเขียนสิ่งอื่นใดนอกจากที่ระบุ</div>
-    </div>
-  `;
-
-  return `<div class="sheet" style="top:${offsetY}mm;">
-    ${markersHtml}
-    ${headerHtml}
-    ${colHeaderHtml}
-    ${bubblesHtml}
-    ${instructionsHtml}
+    </div>`;
+  return `<div class="sheet" style="top:${offsetTop}mm;">
+    ${markersHtml}${headerHtml}${colHeaderHtml}${bubblesHtml}${instructionsHtml}
   </div>`;
 }
 
