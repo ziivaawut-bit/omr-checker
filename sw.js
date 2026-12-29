@@ -1,4 +1,4 @@
-const CACHE_NAME = 'omr-checker-v5';
+const CACHE_NAME = 'omr-checker-v5-1';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {

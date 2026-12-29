@@ -225,6 +225,7 @@ const state = {
   scanMode: 'single',
   streamProcessedCount: 0,
   schoolLogo: null,
+  schoolName: 'โรงเรียนขอนแก่นวิทยายน 2 (สมาน สุเมโธ)',
 };
 
 const STORAGE_KEY = 'omr-checker-v5';
@@ -245,8 +246,8 @@ function loadState() {
     if (Array.isArray(s.subjects)) state.subjects = s.subjects;
     if (Array.isArray(s.history)) state.history = s.history;
     if (s.schoolLogo) state.schoolLogo = s.schoolLogo;
+    if (s.schoolName !== undefined) state.schoolName = s.schoolName;
   } catch (e) {}
-  // migration from v4
   if (state.subjects.length === 0) {
     try {
       const v4 = JSON.parse(localStorage.getItem('omr-checker-v4') || '{}');
@@ -257,7 +258,6 @@ function loadState() {
       }
     } catch (e) {}
   }
-  // Ensure all subjects have v5 structure
   state.subjects.forEach(s => {
     if (s.questionCount !== PAPER_QUESTION_COUNT) {
       if (!s.answerKey) s.answerKey = [];
@@ -268,12 +268,8 @@ function loadState() {
       if (s.questionPoints.length > PAPER_QUESTION_COUNT) s.questionPoints = s.questionPoints.slice(0, PAPER_QUESTION_COUNT);
       s.questionCount = PAPER_QUESTION_COUNT;
     }
-    if (s.choiceCount !== PAPER_CHOICE_COUNT) {
-      // force 5 (legacy 4-choice answers still valid since values 0-3 < 5)
-      s.choiceCount = PAPER_CHOICE_COUNT;
-    }
+    if (s.choiceCount !== PAPER_CHOICE_COUNT) s.choiceCount = PAPER_CHOICE_COUNT;
     if (!s.choiceLabels) s.choiceLabels = 'A-E';
-    // Clean answer keys - remove choices >= 5
     s.answerKey = s.answerKey.map(arr => (arr || []).filter(c => c >= 0 && c < PAPER_CHOICE_COUNT));
   });
 }
@@ -284,6 +280,7 @@ function saveState() {
       subjects: state.subjects,
       history: state.history.slice(-200),
       schoolLogo: state.schoolLogo,
+      schoolName: state.schoolName,
     }));
   } catch (e) { console.warn('saveState failed', e); }
 }
@@ -361,33 +358,29 @@ function getScoredQuestionCount(subject) {
   return subject.answerKey.filter(k => k && k.length > 0).length;
 }
 
-// ==================== TEMPLATE v5 ====================
+// ==================== TEMPLATE v5.1 ====================
 // Sheet: 210 × 148.5mm (landscape A5) - 2-up on A4 portrait
-// Layout:
-//   0-12mm: top margin + markers (6×6mm at corners, 5mm from edge)
-//   12-38mm: header box (logo + fields)
-//   39-51mm: column labels (3 rows × 5 labels × 4 cols)
-//   51-123mm: bubble area (72mm / 15 rows = 4.8mm/row)
-//   124-137mm: instructions
+// Updated layout with school name in header:
+//   0-12mm: top margin + markers
+//   12-39mm: header box (logo + school name + fields)
+//   40-52mm: column labels (3 rows × 5 labels × 4 cols)
+//   52-124mm: bubble area (72mm / 15 rows = 4.8mm/row)
+//   125-137mm: instructions
 //   137.5-143.5mm: bottom markers
-//   143.5-148.5mm: bottom margin
 const TEMPLATE = {
   aspect: 210 / 148.5,
   markers: {
-    TL: { x: 8 / 210, y: 8 / 148.5 },       // 0.0381, 0.0539
-    TR: { x: 202 / 210, y: 8 / 148.5 },     // 0.9619, 0.0539
-    BL: { x: 8 / 210, y: 140.5 / 148.5 },   // 0.0381, 0.9461
-    BR: { x: 202 / 210, y: 140.5 / 148.5 }, // 0.9619, 0.9461
+    TL: { x: 8 / 210, y: 8 / 148.5 },
+    TR: { x: 202 / 210, y: 8 / 148.5 },
+    BL: { x: 8 / 210, y: 140.5 / 148.5 },
+    BR: { x: 202 / 210, y: 140.5 / 148.5 },
   },
   grid: {
     columns: 4,
-    area: { x0: 12 / 210, y0: 51 / 148.5, x1: 198 / 210, y1: 123 / 148.5 },
+    area: { x0: 12 / 210, y0: 52 / 148.5, x1: 198 / 210, y1: 124 / 148.5 },
     numberWidth: 6 / 210,
     bubbleRadius: 2.0 / 210,
   },
-  header: { x0: 12 / 210, y0: 12 / 148.5, x1: 198 / 210, y1: 38 / 148.5 },
-  colHeader: { y0: 39 / 148.5, y1: 51 / 148.5 },
-  instructions: { y0: 124 / 148.5, y1: 137 / 148.5 },
 };
 
 function getRowsPerColumn() {
@@ -413,23 +406,6 @@ function getBubbles() {
     }
   }
   return bubbles;
-}
-
-function getColumnHeaders() {
-  const { columns, area, numberWidth } = TEMPLATE.grid;
-  const y = TEMPLATE.colHeader.y1 - 0.006;
-  const colWidth = (area.x1 - area.x0) / columns;
-  const headers = [];
-  for (let col = 0; col < columns; col++) {
-    const colStart = area.x0 + col * colWidth;
-    const bubblesStart = colStart + numberWidth + 0.005;
-    const bubblesEnd = colStart + colWidth - 0.005;
-    const spacing = (bubblesEnd - bubblesStart) / PAPER_CHOICE_COUNT;
-    for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
-      headers.push({ col, choice: c, x: bubblesStart + spacing * (c + 0.5), y });
-    }
-  }
-  return headers;
 }
 
 // ==================== MATH ====================
@@ -589,22 +565,16 @@ function sampleBubble(gray, w, h, cx, cy, radius) {
 
 function pickChoices(values, multiMark, choiceCount) {
   const n = multiMark === 0 ? 1 : multiMark;
-  // Only consider first choiceCount values (paper always has 5, but subject may be 4)
   const validValues = values.slice(0, choiceCount);
   if (validValues.length < n) return { choices: [], confidence: 0 };
   const threshold = multiMark === 0 ? 0.35 : 0.30;
   const sorted = validValues.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
   const nthVal = sorted[n - 1].v;
-  if (nthVal < threshold) {
-    return { choices: [], confidence: Math.min(0.4, (nthVal / threshold) * 0.4) };
-  }
+  if (nthVal < threshold) return { choices: [], confidence: Math.min(0.4, (nthVal / threshold) * 0.4) };
   const nextVal = sorted[n] ? sorted[n].v : 0;
   const gap = nthVal - nextVal;
   const confidence = Math.min(1, (gap / 0.22) * 0.5 + ((nthVal - threshold) / 0.3) * 0.5);
-  return {
-    choices: sorted.slice(0, n).map(x => x.i),
-    confidence: Math.max(0, Math.min(1, confidence)),
-  };
+  return { choices: sorted.slice(0, n).map(x => x.i), confidence: Math.max(0, Math.min(1, confidence)) };
 }
 
 function processOMR(imageData, subject) {
@@ -623,7 +593,7 @@ function processOMR(imageData, subject) {
   ];
   const dst = [markers.TL, markers.TR, markers.BR, markers.BL];
   const H = computeHomography(src, dst);
-  const bubbles = getBubbles(); // always 60×5
+  const bubbles = getBubbles();
   const sampleRadius = Math.max(3, TEMPLATE.grid.bubbleRadius * w * 0.75);
   const byQ = {};
   for (const b of bubbles) { if (!byQ[b.q]) byQ[b.q] = []; byQ[b.q].push(b); }
@@ -670,10 +640,7 @@ function calculateScore(subject, answers) {
     const a = answers.find(x => x.q === q);
     const choices = a ? a.choices : [];
     const key = subject.answerKey[q - 1] || [];
-    if (key.length === 0) {
-      details.push({ q, choices, key: [], isCorrect: null, scored: false, points: 0 });
-      continue;
-    }
+    if (key.length === 0) { details.push({ q, choices, key: [], isCorrect: null, scored: false, points: 0 }); continue; }
     scored++;
     const points = getQuestionPoints(subject, q);
     totalPossible += points;
@@ -682,11 +649,7 @@ function calculateScore(subject, answers) {
     else if (result === false) { wrong++; details.push({ q, choices, key, isCorrect: false, scored: true, points }); }
     else { blank++; details.push({ q, choices, key, isCorrect: null, scored: true, points }); }
   }
-  return {
-    score: +totalEarned.toFixed(2),
-    total: +totalPossible.toFixed(2),
-    correct, wrong, blank, scored, details,
-  };
+  return { score: +totalEarned.toFixed(2), total: +totalPossible.toFixed(2), correct, wrong, blank, scored, details };
 }
 
 // ==================== ANNOTATION ====================
@@ -740,10 +703,7 @@ function startStreamMode() {
   startCamera().then(() => { streamCooldownUntil = 0; startStreamLoop(); });
 }
 
-function startStreamLoop() {
-  stopStreamLoop();
-  streamLoop = setInterval(streamTick, 350);
-}
+function startStreamLoop() { stopStreamLoop(); streamLoop = setInterval(streamTick, 350); }
 function stopStreamLoop() { if (streamLoop) { clearInterval(streamLoop); streamLoop = null; } }
 
 async function streamTick() {
@@ -782,22 +742,16 @@ async function processStreamFrame(video) {
   canvas.getContext('2d').drawImage(video, 0, 0, w, h);
   const imageData = canvas.getContext('2d').getImageData(0, 0, w, h);
   let result;
-  try {
-    result = processOMR(imageData, s);
-  } catch (e) {
-    return;
-  }
+  try { result = processOMR(imageData, s); } catch (e) { return; }
   const scored = calculateScore(s, result.answers);
   if (navigator.vibrate) navigator.vibrate(100);
   beep(880, 120);
   showStreamToast(scored);
   state.history.push({
     id: genId(), subjectId: s.id, subjectName: s.name,
-    choiceLabels: s.choiceLabels, studentName: '',
-    timestamp: Date.now(),
+    choiceLabels: s.choiceLabels, studentName: '', timestamp: Date.now(),
     score: scored.score, total: scored.total,
-    correct: scored.correct, wrong: scored.wrong, blank: scored.blank,
-    scored: scored.scored,
+    correct: scored.correct, wrong: scored.wrong, blank: scored.blank, scored: scored.scored,
     details: scored.details.map(d => ({ q: d.q, choices: d.choices, key: d.key, isCorrect: d.isCorrect })),
   });
   saveState();
@@ -811,20 +765,14 @@ function showStreamToast(scored) {
   if (existing) existing.remove();
   const toast = document.createElement('div');
   toast.id = 'streamToast';
-  toast.style.cssText = `
-    position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
-    background: rgba(0,0,0,0.9); color: white; padding: 16px 24px;
-    border-radius: 16px; z-index: 150; text-align: center;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3); min-width: 200px;
-  `;
+  toast.style.cssText = `position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.9); color: white; padding: 16px 24px; border-radius: 16px; z-index: 150; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.3); min-width: 200px;`;
   toast.innerHTML = `
     <div style="font-size: 32px; font-weight: 800;">${scored.score}/${scored.total}</div>
     <div style="font-size: 13px; margin-top: 6px; opacity: 0.9;">
       <span style="color: #22c55e;">✓ ${scored.correct}</span>
       <span style="color: #ef4444; margin-left: 12px;">✗ ${scored.wrong}</span>
       <span style="color: #9ca3af; margin-left: 12px;">◯ ${scored.blank}</span>
-    </div>
-  `;
+    </div>`;
   document.body.appendChild(toast);
   setTimeout(() => { const el = document.getElementById('streamToast'); if (el) el.remove(); }, 1600);
 }
@@ -875,9 +823,7 @@ function renderHome() {
       <div class="name">${s.name || 'ไม่มีชื่อ'}</div>
       ${s.grade ? `<span class="grade">${s.grade}</span>` : ''}
       <div class="meta">${s.multiMark > 0 ? `ฝนข้อละ ${s.multiMark} ตัวเลือก` : 'ฝนข้อละ 1 ตัวเลือก'} · เต็ม ${totalPts} คะแนน</div>
-      <div class="progress ${complete ? '' : 'incomplete'}">
-        ${answered === 0 ? '⚠ ยังไม่มีเฉลย' : (complete ? '✓ เฉลยครบแล้ว' : `⚠ เฉลยแล้ว ${answered} ข้อ`)}
-      </div>
+      <div class="progress ${complete ? '' : 'incomplete'}">${answered === 0 ? '⚠ ยังไม่มีเฉลย' : (complete ? '✓ เฉลยครบแล้ว' : `⚠ เฉลยแล้ว ${answered} ข้อ`)}</div>
     </div>`;
   }).join('');
   return `<div class="screen">
@@ -896,7 +842,7 @@ function renderHome() {
       <button class="menu-btn" onclick="goSchoolSettings()">
         <span class="icon">🏫</span>
         <div><span class="label">ตั้งค่าโรงเรียน</span>
-        <span class="desc">${state.schoolLogo ? '✓ ตั้งโลโก้แล้ว' : 'อัปโหลดโลโก้โรงเรียน'}</span></div>
+        <span class="desc">${state.schoolLogo ? '✓ ตั้งโลโก้แล้ว' : 'อัปโหลดโลโก้'} · ชื่อโรงเรียน</span></div>
       </button>
       <button class="menu-btn" onclick="goHistory()">
         <span class="icon">📊</span>
@@ -912,8 +858,16 @@ function renderSchoolSettings() {
       <button class="back" onclick="goHome()">← กลับ</button>
       <h1>ตั้งค่าโรงเรียน</h1>
     </header>
+    <div class="info-box">ข้อมูลด้านล่างจะแสดงในช่อง header ของกระดาษคำตอบ</div>
+    <div class="form-field">
+      <label>ชื่อโรงเรียน</label>
+      <input type="text" id="f-schoolname" value="${(state.schoolName || '').replace(/"/g, '&quot;')}"
+        placeholder="เช่น โรงเรียนขอนแก่นวิทยายน 2 (สมาน สุเมโธ)"
+        onchange="saveSchoolName(this.value)">
+      <div class="hint">แสดงใน header ของกระดาษคำตอบ (บรรทัดบนสุด)</div>
+    </div>
     <div class="info-box">
-      <strong>โลโก้โรงเรียน</strong> จะแสดงในช่อง header ของกระดาษคำตอบ (มุมซ้ายบน)<br>
+      <strong>โลโก้โรงเรียน</strong> จะแสดงในช่อง header ของกระดาษคำตอบ (มุมซ้าย)<br>
       รองรับไฟล์ PNG/JPG — แนะนำขนาดสี่เหลี่ยมจัตุรัส (ไม่เกิน 500×500 px)
     </div>
     <div class="logo-preview">
@@ -928,6 +882,11 @@ function renderSchoolSettings() {
       <button class="btn-secondary" onclick="goHome()">🏠 กลับหน้าหลัก</button>
     </div>
   </div>`;
+}
+
+function saveSchoolName(value) {
+  state.schoolName = value.trim();
+  saveState();
 }
 
 function onLogoSelect(e) {
@@ -1002,7 +961,7 @@ function renderSubjectHome() {
       <button class="menu-btn" onclick="goPrint()">
         <span class="icon">🖨️</span>
         <div><span class="label">พิมพ์กระดาษคำตอบ</span>
-        <span class="desc">2 แผ่น/หน้า A4 · 60 ข้อ · มีโลโก้</span></div>
+        <span class="desc">2 แผ่น/หน้า A4 · 60 ข้อ · มีโลโก้ + ชื่อโรงเรียน</span></div>
       </button>
       <button class="menu-btn" onclick="editSubject('${s.id}')">
         <span class="icon">✏️</span>
@@ -1033,7 +992,7 @@ function renderSubjectEdit() {
     </header>
     <div class="info-box" style="background:#dbeafe;color:#1e40af;">
       กระดาษคำตอบมี <strong>60 ข้อ · 5 ตัวเลือก</strong> ตายตัว<br>
-      ยึดจำนวนข้อที่คิดคะแนนตาม<strong>เฉลยที่ตั้ง</strong> (ข้อไหนไม่มีเฉลย = ไม่คิดคะแนน)
+      ยึดจำนวนข้อที่คิดคะแนนตาม<strong>เฉลยที่ตั้ง</strong>
     </div>
     <div class="form-field"><label>ชื่อวิชา *</label>
       <input type="text" id="f-name" value="${s.name.replace(/"/g, '&quot;')}" placeholder="เช่น คณิตศาสตร์"></div>
@@ -1042,11 +1001,9 @@ function renderSubjectEdit() {
     <div class="form-field"><label>โหมดฝนคำตอบ</label>
       <select id="f-multi">
         ${multiOptions.map(o => `<option value="${o.v}" ${s.multiMark === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
-      </select>
-      <div class="hint">โหมดหลายตัวเลือก: ต้องฝนให้ตรงกับเฉลยทั้งหมด (ไม่มีคะแนนบางส่วน)</div></div>
+      </select></div>
     <div class="form-field"><label>คะแนนเริ่มต้นต่อข้อ</label>
-      <input type="number" id="f-points" value="${s.pointsPerQuestion}" min="0.25" max="100" step="0.25">
-      <div class="hint">แก้ไขรายข้อได้ที่หน้า "ตั้งเฉลย → ตั้งคะแนนรายข้อ"</div></div>
+      <input type="number" id="f-points" value="${s.pointsPerQuestion}" min="0.25" max="100" step="0.25"></div>
     <div class="stack">
       <button class="btn-primary" onclick="saveSubjectEdit()">💾 บันทึก</button>
       <button class="btn-secondary" onclick="cancelEditSubject()">ยกเลิก</button>
@@ -1068,21 +1025,18 @@ function renderCamera() {
       ${isStream ? `<div class="stream-indicator"><span class="pulse"></span>กำลังสแกน...</div>
         <div class="stream-counter" id="streamCounter">✓ ${state.streamProcessedCount} แผ่น</div>` : ''}
       <div class="guide-overlay"><div class="guide-text">
-        ${isStream ? 'วางกระดาษ (ที่ตัดแล้ว) ในกรอบ<br>ระบบสแกนอัตโนมัติ'
-        : 'วางกระดาษ (ที่ตัดแล้ว) ให้เห็นมุม 4 ด้าน'}
+        ${isStream ? 'วางกระดาษ (ที่ตัดแล้ว) ในกรอบ<br>ระบบสแกนอัตโนมัติ' : 'วางกระดาษ (ที่ตัดแล้ว) ให้เห็นมุม 4 ด้าน'}
       </div></div>
     </div>
     ${isStream ? `
       <div class="stack">
-        <div class="info-box">⚡ <strong>โหมดต่อเนื่อง:</strong> สแกนอัตโนมัติ<br>
-          <strong>⚠ ต้องตัดกระดาษตามเส้นประก่อนสแกน</strong></div>
+        <div class="info-box">⚡ <strong>โหมดต่อเนื่อง:</strong> สแกนอัตโนมัติ<br><strong>⚠ ต้องตัดกระดาษตามเส้นประก่อนสแกน</strong></div>
         <button class="btn-danger" onclick="exitCamera()">⏹ หยุดสแกน</button>
       </div>
     ` : `
       <div class="stack">
         <div class="info-box" style="background:#dbeafe;color:#1e40af;">
-          <strong>📋 คำแนะนำ:</strong> ตัดกระดาษตามเส้นประกลางหน้าก่อนสแกน<br>
-          (แต่ละแผ่น 210×148.5 มม.)
+          <strong>📋 คำแนะนำ:</strong> ตัดกระดาษตามเส้นประกลางหน้าก่อนสแกน (แต่ละแผ่น 210×148.5 มม.)
         </div>
         <button class="btn-primary" onclick="capturePhoto()">📸 ถ่ายภาพ</button>
         <label class="btn-secondary" style="cursor:pointer;position:relative;">
@@ -1092,9 +1046,7 @@ function renderCamera() {
         <button class="btn-stream" onclick="switchToStream()">⚡ เปิดโหมดสแกนต่อเนื่อง</button>
       </div>
     `}
-    <div id="processing" class="processing hidden">
-      <div class="spinner"></div><p>กำลังตรวจ...</p>
-    </div>
+    <div id="processing" class="processing hidden"><div class="spinner"></div><p>กำลังตรวจ...</p></div>
   </div>`;
 }
 
@@ -1121,9 +1073,7 @@ function renderCameraKey() {
         <input type="file" accept="image/*" onchange="onFileSelectKey(event)" style="position:absolute;opacity:0;inset:0;cursor:pointer;">
       </label>
     </div>
-    <div id="processing" class="processing hidden">
-      <div class="spinner"></div><p>กำลังอ่านเฉลย...</p>
-    </div>
+    <div id="processing" class="processing hidden"><div class="spinner"></div><p>กำลังอ่านเฉลย...</p></div>
   </div>`;
 }
 
@@ -1173,10 +1123,8 @@ function renderResult() {
     const studentDisplay = formatChoicesForDisplay(d.choices, s.choiceLabels);
     const keyDisplay = d.scored !== false ? formatChoicesForDisplay(d.key, s.choiceLabels) : '<em style="color:#9ca3af">ไม่มีเฉลย</em>';
     rows += `<div class="detail-row ${cls}">
-      <span>ข้อ ${d.q}</span>
-      <span>ตอบ: ${studentDisplay}</span>
-      <span>เฉลย: ${keyDisplay}</span>
-      <span class="mark">${mark}</span>
+      <span>ข้อ ${d.q}</span><span>ตอบ: ${studentDisplay}</span>
+      <span>เฉลย: ${keyDisplay}</span><span class="mark">${mark}</span>
     </div>`;
   }
   return `<div class="screen">
@@ -1354,12 +1302,12 @@ function renderPrint() {
     <div class="info-box">
       <strong>⚠ สำคัญ:</strong> พิมพ์ที่ <strong>100% (Actual size)</strong> และเปิด <strong>Background graphics</strong><br>
       <strong>📐 รูปแบบ:</strong> A4 portrait · <strong>2 แผ่น/หน้า</strong> (ตัดตามเส้นประ)<br>
-      <strong>📋 องค์ประกอบ:</strong> โลโก้ · ช่อง ชื่อ/สกุล/ชั้น/วิชา/ชุด · 60 ข้อ · 4 คอลัมน์ · ป้าย 3 แถว · คำแนะนำท้าย
+      <strong>📋 องค์ประกอบ:</strong> โลโก้ · ชื่อโรงเรียน · ช่อง ชื่อ/สกุล/ชั้น/วิชา/ชุด · 60 ข้อ · 4 คอลัมน์ · ป้าย 3 แถว · คำแนะนำท้าย
     </div>
-    ${!state.schoolLogo ? `<div class="info-box" style="background:#dbeafe;color:#1e40af;">
-      💡 ยังไม่ได้อัปโหลดโลโก้โรงเรียน — ไปที่ <strong>หน้าหลัก → ตั้งค่าโรงเรียน</strong></div>` : ''}
+    ${!state.schoolLogo ? `<div class="info-box" style="background:#dbeafe;color:#1e40af;">💡 ยังไม่ได้อัปโหลดโลโก้โรงเรียน — ไปที่ <strong>หน้าหลัก → ตั้งค่าโรงเรียน</strong></div>` : ''}
     <div class="review-summary">
       <strong>60 ข้อ</strong> (ตายตัว) · 5 ตัวเลือก · 15 แถว/คอลัมน์ · 4 คอลัมน์ · 2 แผ่น/หน้า A4
+      ${state.schoolName ? `<br>ชื่อโรงเรียน: <strong>${state.schoolName}</strong>` : ''}
     </div>
     <div class="stack">
       <button class="btn-primary" onclick="openPrintTemplate()">🖨️ เปิดหน้าพิมพ์</button>
@@ -1368,11 +1316,7 @@ function renderPrint() {
 }
 
 // ==================== SUBJECT MANAGEMENT ====================
-function createSubject() {
-  state.editingSubject = createDefaultSubject();
-  state.screen = 'subjectEdit';
-  render();
-}
+function createSubject() { state.editingSubject = createDefaultSubject(); state.screen = 'subjectEdit'; render(); }
 function openSubject(id) { state.currentSubjectId = id; state.screen = 'subjectHome'; render(); }
 
 function editSubject(id) {
@@ -1392,28 +1336,19 @@ function saveSubjectEdit() {
   const multiMark = +document.getElementById('f-multi').value;
   const pointsPerQuestion = +document.getElementById('f-points').value;
   if (!(pointsPerQuestion > 0)) { alert('คะแนนต่อข้อต้องมากกว่า 0'); return; }
-
-  s.name = name;
-  s.grade = grade;
-  s.multiMark = multiMark;
-  s.pointsPerQuestion = pointsPerQuestion;
-  // Ensure fixed v5 fields
-  s.questionCount = PAPER_QUESTION_COUNT;
-  s.choiceCount = PAPER_CHOICE_COUNT;
+  s.name = name; s.grade = grade; s.multiMark = multiMark; s.pointsPerQuestion = pointsPerQuestion;
+  s.questionCount = PAPER_QUESTION_COUNT; s.choiceCount = PAPER_CHOICE_COUNT;
   if (!s.choiceLabels) s.choiceLabels = 'A-E';
   s.answerKey = resizeKey(s.answerKey || [], PAPER_QUESTION_COUNT);
   s.answerKey = cleanKey(s.answerKey, PAPER_CHOICE_COUNT);
   s.answerKey = trimKeyToMultiMark(s.answerKey, multiMark);
-
   const newQP = new Array(PAPER_QUESTION_COUNT).fill(null);
   const oldQP = s.questionPoints || [];
   for (let i = 0; i < Math.min(oldQP.length, PAPER_QUESTION_COUNT); i++) newQP[i] = oldQP[i];
   s.questionPoints = newQP;
-
   const existingIdx = state.subjects.findIndex(x => x.id === s.id);
   if (existingIdx >= 0) state.subjects[existingIdx] = s;
   else state.subjects.push(s);
-
   saveState();
   state.currentSubjectId = s.id;
   state.editingSubject = null;
@@ -1421,11 +1356,7 @@ function saveSubjectEdit() {
   render();
 }
 
-function cancelEditSubject() {
-  state.editingSubject = null;
-  state.screen = state.currentSubjectId ? 'subjectHome' : 'home';
-  render();
-}
+function cancelEditSubject() { state.editingSubject = null; state.screen = state.currentSubjectId ? 'subjectHome' : 'home'; render(); }
 
 function deleteSubject(id) {
   const s = state.subjects.find(x => x.id === id);
@@ -1439,14 +1370,7 @@ function deleteSubject(id) {
 }
 
 // ==================== NAVIGATION ====================
-function exitCamera() {
-  stopCamera(); stopStreamLoop();
-  state.scanMode = 'single';
-  state.currentAnswers = null;
-  state.currentImageData = null;
-  state.screen = 'subjectHome';
-  render();
-}
+function exitCamera() { stopCamera(); stopStreamLoop(); state.scanMode = 'single'; state.currentAnswers = null; state.currentImageData = null; state.screen = 'subjectHome'; render(); }
 function exitKeyCamera() { stopCamera(); state.screen = 'answerKey'; render(); }
 function goHome() { stopCamera(); stopStreamLoop(); state.scanMode = 'single'; state.screen = 'home'; render(); }
 function goSubjectHome() { stopCamera(); stopStreamLoop(); state.scanMode = 'single'; state.screen = 'subjectHome'; render(); }
@@ -1454,18 +1378,9 @@ function goCamera() {
   const s = getCurrentSubject();
   if (!s) return goHome();
   if (countAnsweredKey(s) === 0) { alert('ตั้งเฉลยอย่างน้อย 1 ข้อก่อน'); return; }
-  state.scanMode = 'single';
-  state.screen = 'camera';
-  render();
-  startCamera();
+  state.scanMode = 'single'; state.screen = 'camera'; render(); startCamera();
 }
-function switchToStream() {
-  state.scanMode = 'stream';
-  state.streamProcessedCount = 0;
-  render();
-  streamCooldownUntil = 0;
-  startStreamLoop();
-}
+function switchToStream() { state.scanMode = 'stream'; state.streamProcessedCount = 0; render(); streamCooldownUntil = 0; startStreamLoop(); }
 function goAnswerKey() { state.screen = 'answerKey'; render(); }
 function goPointsEditor() { state.screen = 'pointsEditor'; render(); }
 function goKeyCamera() { state.screen = 'cameraKey'; render(); startCamera(); }
@@ -1478,12 +1393,9 @@ let cameraStream = null;
 
 async function startCamera() {
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    });
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
   } catch (e) {
-    try { cameraStream = await navigator.mediaDevices.getUserMedia({ video: true }); }
-    catch (e2) { return; }
+    try { cameraStream = await navigator.mediaDevices.getUserMedia({ video: true }); } catch (e2) { return; }
   }
   const v = document.getElementById('video');
   if (v) v.srcObject = cameraStream;
@@ -1657,11 +1569,7 @@ function setQuestionPoints(q, value) {
   saveState(); render();
 }
 
-function clearQuestionPoints(q) {
-  const s = getCurrentSubject();
-  s.questionPoints[q - 1] = null;
-  saveState(); render();
-}
+function clearQuestionPoints(q) { const s = getCurrentSubject(); s.questionPoints[q - 1] = null; saveState(); render(); }
 
 function resetAllPoints() {
   const s = getCurrentSubject();
@@ -1723,11 +1631,7 @@ function saveToHistory() {
   goSubjectHome();
 }
 
-function viewHistory(idx) {
-  state.historyDetail = state.history[idx];
-  state.screen = 'historyDetail';
-  render();
-}
+function viewHistory(idx) { state.historyDetail = state.history[idx]; state.screen = 'historyDetail'; render(); }
 
 // ==================== DOWNLOAD ====================
 function downloadAnnotatedImage() {
@@ -1751,7 +1655,7 @@ function downloadAnnotatedImage() {
   }, 'image/png');
 }
 
-// ==================== PRINT (v5) ====================
+// ==================== PRINT (v5.1 - FIXED 2-UP) ====================
 function openPrintTemplate() {
   const s = getCurrentSubject();
   const html = generatePrintTemplate(s);
@@ -1787,20 +1691,24 @@ body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, s
   font-size: 2.5mm; color: #999; background: white; padding: 0 2mm; z-index: 11;
 }
 .marker { position: absolute; background: black; }
-.header-box {
-  position: absolute;
-  border: 0.5mm solid black;
-  border-radius: 3mm;
-}
-.logo-area {
-  position: absolute; display: flex; align-items: center; justify-content: center;
-}
+.header-box { position: absolute; border: 0.5mm solid black; border-radius: 3mm; }
+.logo-area { position: absolute; display: flex; align-items: center; justify-content: center; }
 .logo-area img { width: 100%; height: 100%; object-fit: contain; }
 .logo-placeholder {
   width: 100%; height: 100%; border-radius: 50%;
   background: #f3f4f6; border: 0.3mm dashed #9ca3af;
   display: flex; align-items: center; justify-content: center;
   font-size: 2.5mm; color: #9ca3af; text-align: center;
+}
+.school-name {
+  position: absolute;
+  font-size: 3.2mm;
+  font-weight: bold;
+  color: black;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 158mm;
 }
 .field-row { position: absolute; display: flex; align-items: flex-end; font-size: 3.2mm; }
 .field-label { white-space: nowrap; margin-right: 1.5mm; }
@@ -1811,14 +1719,8 @@ body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, s
   background: #e5e7eb; color: #111; border: 0.2mm solid #d1d5db;
 }
 .qnum { position: absolute; font-size: 2.8mm; font-weight: bold; text-align: right; }
-.bubble {
-  position: absolute; border: 0.3mm solid black; border-radius: 50%;
-  background: white;
-}
-.instructions {
-  position: absolute;
-  font-size: 2mm; line-height: 1.35; color: #333;
-}
+.bubble { position: absolute; border: 0.3mm solid black; border-radius: 50%; background: white; }
+.instructions { position: absolute; font-size: 2mm; line-height: 1.35; color: #333; }
 @media print {
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cut-line { border-top-color: #ccc; }
@@ -1840,54 +1742,59 @@ function renderSheetHTML(subject, offsetTop) {
   const W = 210, H = 148.5;
   const offsetY = offsetTop;
 
-  // Markers: 6×6mm at corners, 5mm from edge (center at 8mm)
+  // Markers - NO offsetY on children (sheet handles it)
   const markerSize = 6;
   const markers = [
     [5, 5], [W - 5 - markerSize, 5],
     [5, H - 5 - markerSize], [W - 5 - markerSize, H - 5 - markerSize],
   ];
   const markersHtml = markers.map(([x, y]) =>
-    `<div class="marker" style="left:${x}mm;top:${y + offsetY}mm;width:${markerSize}mm;height:${markerSize}mm;"></div>`
+    `<div class="marker" style="left:${x}mm;top:${y}mm;width:${markerSize}mm;height:${markerSize}mm;"></div>`
   ).join('');
 
-  // Header box: x=12..198, y=12..38
-  const hx = 12, hy = 12, hw = 186, hh = 26;
-  let headerHtml = `<div class="header-box" style="left:${hx}mm;top:${hy + offsetY}mm;width:${hw}mm;height:${hh}mm;"></div>`;
+  // Header box: 12-39mm (27mm)
+  const hx = 12, hy = 12, hw = 186, hh = 27;
+  let headerHtml = `<div class="header-box" style="left:${hx}mm;top:${hy}mm;width:${hw}mm;height:${hh}mm;"></div>`;
 
-  // Logo: circle 22×22mm at (14, 14)
+  // Logo: 22mm circle at (14, 14)
   const logoSize = 22;
   const logoX = 14, logoY = 14;
   if (state.schoolLogo) {
-    headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY + offsetY}mm;width:${logoSize}mm;height:${logoSize}mm;"><img src="${state.schoolLogo}" alt=""></div>`;
+    headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY}mm;width:${logoSize}mm;height:${logoSize}mm;"><img src="${state.schoolLogo}" alt=""></div>`;
   } else {
-    headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY + offsetY}mm;width:${logoSize}mm;height:${logoSize}mm;"><div class="logo-placeholder">LOGO</div></div>`;
+    headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY}mm;width:${logoSize}mm;height:${logoSize}mm;"><div class="logo-placeholder">LOGO</div></div>`;
   }
 
-  // Fields (2 rows)
-  // Row 1: ชื่อ/Name · ชื่อสกุล/Surname (y=15)
-  // Row 2: ชั้น/Class · วิชา/Subject · ชุด/Set (y=26)
-  headerHtml += `<div class="field-row" style="left:38mm;top:${15 + offsetY}mm;">
+  // School name at y=13mm
+  if (state.schoolName) {
+    headerHtml += `<div class="school-name" style="left:38mm;top:13mm;">${state.schoolName.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`;
+  }
+
+  // Row 1: Name/Surname at y=19mm
+  headerHtml += `<div class="field-row" style="left:38mm;top:19mm;">
     <span class="field-label">ชื่อ/Name</span><span class="field-line" style="width:38mm;"></span>
     <span class="field-label">ชื่อสกุล/Surname</span><span class="field-line" style="width:84mm;"></span>
   </div>`;
-  headerHtml += `<div class="field-row" style="left:38mm;top:${26 + offsetY}mm;">
+
+  // Row 2: Class/Subject/Set at y=28mm
+  headerHtml += `<div class="field-row" style="left:38mm;top:28mm;">
     <span class="field-label">ชั้น/Class</span><span class="field-line" style="width:26mm;"></span>
     <span class="field-label">วิชา/Subject</span><span class="field-line" style="width:54mm;"></span>
     <span class="field-label">ชุด/Set</span><span class="field-line" style="width:16mm;"></span>
   </div>`;
 
-  // Column headers: 3 rows × 5 labels × 4 columns (y=39-51mm)
+  // Column headers: 40-52mm (12mm for 3 rows)
   const labels3 = [
     ['ก', 'ข', 'ค', 'ง', 'จ'],
     ['A', 'B', 'C', 'D', 'E'],
     ['1', '2', '3', '4', '5'],
   ];
   const grid = TEMPLATE.grid;
-  const colWidthMM = (grid.area.x1 - grid.area.x0) * W / grid.columns;  // 46.5mm
-  const colStartAbsMM = grid.area.x0 * W;  // 12mm
-  const colHeaderTopMM = 39;
+  const colWidthMM = (grid.area.x1 - grid.area.x0) * W / grid.columns;
+  const colStartAbsMM = grid.area.x0 * W;
+  const colHeaderTopMM = 40;
   const colHeaderRowHMM = 4;
-  const numberWidthMM = grid.numberWidth * W;  // 6mm
+  const numberWidthMM = grid.numberWidth * W;
   let colHeaderHtml = '';
   for (let col = 0; col < grid.columns; col++) {
     const colStart = colStartAbsMM + col * colWidthMM;
@@ -1901,38 +1808,36 @@ function renderSheetHTML(subject, offsetTop) {
         const cellW = spacing * 0.85;
         const cellH = colHeaderRowHMM * 0.85;
         const label = labels3[row][c];
-        colHeaderHtml += `<div class="col-header-cell" style="left:${cx - cellW / 2}mm;top:${rowY + offsetY}mm;width:${cellW}mm;height:${cellH}mm;">${label}</div>`;
+        colHeaderHtml += `<div class="col-header-cell" style="left:${cx - cellW / 2}mm;top:${rowY}mm;width:${cellW}mm;height:${cellH}mm;">${label}</div>`;
       }
     }
   }
 
-  // Bubbles + question numbers (60 questions, 5 bubbles each)
+  // Bubbles: 52-124mm (72mm for 15 rows)
   let bubblesHtml = '';
-  const bubbleRMM = grid.bubbleRadius * W;  // 2mm
-  const bubbleDiamMM = bubbleRMM * 2;  // 4mm
+  const bubbleRMM = grid.bubbleRadius * W;
+  const bubbleDiamMM = bubbleRMM * 2;
   const rowsPerCol = 15;
-  const rowHeightMM = (grid.area.y1 - grid.area.y0) * H / rowsPerCol;  // 4.8mm
-  const bubbleAreaY0MM = grid.area.y0 * H;  // 51mm
+  const rowHeightMM = (grid.area.y1 - grid.area.y0) * H / rowsPerCol;
+  const bubbleAreaY0MM = grid.area.y0 * H;
   for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     const col = Math.floor((q - 1) / rowsPerCol);
     const row = (q - 1) % rowsPerCol;
     const colStart = colStartAbsMM + col * colWidthMM;
     const rowY = bubbleAreaY0MM + (row + 0.5) * rowHeightMM;
-    // Question number
-    bubblesHtml += `<div class="qnum" style="left:${colStart}mm;top:${rowY - 1.5 + offsetY}mm;width:5mm;">${q}.</div>`;
-    // Bubbles
+    bubblesHtml += `<div class="qnum" style="left:${colStart}mm;top:${rowY - 1.5}mm;width:5mm;">${q}.</div>`;
     const bubblesStart = colStart + numberWidthMM + 0.5;
     const bubblesEnd = colStart + colWidthMM - 0.5;
     const spacing = (bubblesEnd - bubblesStart) / PAPER_CHOICE_COUNT;
     for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
       const cx = bubblesStart + spacing * (c + 0.5);
-      bubblesHtml += `<div class="bubble" style="left:${cx - bubbleRMM}mm;top:${rowY - bubbleRMM + offsetY}mm;width:${bubbleDiamMM}mm;height:${bubbleDiamMM}mm;"></div>`;
+      bubblesHtml += `<div class="bubble" style="left:${cx - bubbleRMM}mm;top:${rowY - bubbleRMM}mm;width:${bubbleDiamMM}mm;height:${bubbleDiamMM}mm;"></div>`;
     }
   }
 
-  // Instructions (y=124-137mm)
+  // Instructions: 125-137mm
   const instructionsHtml = `
-    <div class="instructions" style="left:14mm;top:${124 + offsetY}mm;width:182mm;">
+    <div class="instructions" style="left:14mm;top:125mm;width:182mm;">
       <div><b>คำแนะนำ:</b></div>
       <div>• ใช้ดินสอหรือปากการะบายให้เต็มวง</div>
       <div>• ถ้าต้องการแก้ไขให้ลบให้สะอาดก่อนจึงระบายวงใหม่</div>
