@@ -106,7 +106,6 @@ body {
 .answer-cell .q-conf { font-size: 9px; color: #9ca3af; }
 
 .review-summary { background: #eff6ff; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: #1e40af; margin-bottom: 14px; }
-.review-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 
 .result-summary { background: white; border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 .score-display { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-bottom: 12px; }
@@ -228,7 +227,9 @@ const state = {
   schoolLogo: null,
 };
 
-const STORAGE_KEY = 'omr-checker-v4';
+const STORAGE_KEY = 'omr-checker-v5';
+const PAPER_QUESTION_COUNT = 60;
+const PAPER_CHOICE_COUNT = 5;
 
 function genId() {
   return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
@@ -245,24 +246,35 @@ function loadState() {
     if (Array.isArray(s.history)) state.history = s.history;
     if (s.schoolLogo) state.schoolLogo = s.schoolLogo;
   } catch (e) {}
-  // migration from v3
+  // migration from v4
   if (state.subjects.length === 0) {
     try {
-      const v3 = JSON.parse(localStorage.getItem('omr-checker-v3') || '{}');
-      if (Array.isArray(v3.subjects) && v3.subjects.length) {
-        state.subjects = v3.subjects;
-        if (Array.isArray(v3.history)) state.history = v3.history;
-        if (v3.schoolLogo) state.schoolLogo = v3.schoolLogo;
+      const v4 = JSON.parse(localStorage.getItem('omr-checker-v4') || '{}');
+      if (Array.isArray(v4.subjects) && v4.subjects.length) {
+        state.subjects = v4.subjects;
+        if (Array.isArray(v4.history)) state.history = v4.history;
+        if (v4.schoolLogo) state.schoolLogo = v4.schoolLogo;
       }
     } catch (e) {}
   }
+  // Ensure all subjects have v5 structure
   state.subjects.forEach(s => {
-    if (!s.questionPoints || s.questionPoints.length !== s.questionCount) {
-      const np = new Array(s.questionCount).fill(null);
-      const old = s.questionPoints || [];
-      for (let i = 0; i < Math.min(old.length, s.questionCount); i++) np[i] = old[i];
-      s.questionPoints = np;
+    if (s.questionCount !== PAPER_QUESTION_COUNT) {
+      if (!s.answerKey) s.answerKey = [];
+      while (s.answerKey.length < PAPER_QUESTION_COUNT) s.answerKey.push([]);
+      if (s.answerKey.length > PAPER_QUESTION_COUNT) s.answerKey = s.answerKey.slice(0, PAPER_QUESTION_COUNT);
+      if (!s.questionPoints) s.questionPoints = [];
+      while (s.questionPoints.length < PAPER_QUESTION_COUNT) s.questionPoints.push(null);
+      if (s.questionPoints.length > PAPER_QUESTION_COUNT) s.questionPoints = s.questionPoints.slice(0, PAPER_QUESTION_COUNT);
+      s.questionCount = PAPER_QUESTION_COUNT;
     }
+    if (s.choiceCount !== PAPER_CHOICE_COUNT) {
+      // force 5 (legacy 4-choice answers still valid since values 0-3 < 5)
+      s.choiceCount = PAPER_CHOICE_COUNT;
+    }
+    if (!s.choiceLabels) s.choiceLabels = 'A-E';
+    // Clean answer keys - remove choices >= 5
+    s.answerKey = s.answerKey.map(arr => (arr || []).filter(c => c >= 0 && c < PAPER_CHOICE_COUNT));
   });
 }
 
@@ -280,10 +292,12 @@ function saveState() {
 function createDefaultSubject() {
   return {
     id: genId(), name: '', grade: '',
-    questionCount: 40, choiceCount: 5, choiceLabels: 'A-E',
+    questionCount: PAPER_QUESTION_COUNT,
+    choiceCount: PAPER_CHOICE_COUNT,
+    choiceLabels: 'A-E',
     multiMark: 0, pointsPerQuestion: 1.0,
-    questionPoints: new Array(40).fill(null),
-    answerKey: initAnswerKey(40),
+    questionPoints: new Array(PAPER_QUESTION_COUNT).fill(null),
+    answerKey: initAnswerKey(PAPER_QUESTION_COUNT),
     createdAt: Date.now(),
   };
 }
@@ -291,16 +305,19 @@ function createDefaultSubject() {
 function initAnswerKey(qCount) { return Array.from({ length: qCount }, () => []); }
 
 function resizeKey(key, newLen) {
+  if (!key) key = [];
   if (key.length === newLen) return key;
   if (key.length < newLen) return [...key, ...Array.from({ length: newLen - key.length }, () => [])];
   return key.slice(0, newLen);
 }
 
-function cleanKey(key, choiceCount) { return key.map(arr => arr.filter(c => c < choiceCount)); }
+function cleanKey(key, choiceCount) {
+  return key.map(arr => (arr || []).filter(c => c < choiceCount));
+}
 
 function trimKeyToMultiMark(key, multiMark) {
   const n = multiMark === 0 ? 1 : multiMark;
-  return key.map(arr => arr.slice(0, n));
+  return key.map(arr => (arr || []).slice(0, n));
 }
 
 function getChoiceLabel(choice, labelType) {
@@ -308,19 +325,6 @@ function getChoiceLabel(choice, labelType) {
   if (labelType === 'ก-จ' || labelType === 'ก-ง') return ['ก', 'ข', 'ค', 'ง', 'จ'][choice];
   if (labelType === '1-5' || labelType === '1-4') return String(choice + 1);
   return String.fromCharCode(65 + choice);
-}
-
-function getLabelOptionsForChoiceCount(choiceCount) {
-  if (choiceCount === 5) return [
-    { value: 'A-E', label: 'A B C D E' },
-    { value: 'ก-จ', label: 'ก ข ค ง จ' },
-    { value: '1-5', label: '1 2 3 4 5' },
-  ];
-  return [
-    { value: 'A-D', label: 'A B C D' },
-    { value: 'ก-ง', label: 'ก ข ค ง' },
-    { value: '1-4', label: '1 2 3 4' },
-  ];
 }
 
 function formatChoicesForDisplay(choices, labelType) {
@@ -334,7 +338,7 @@ function countAnsweredKey(subject) {
 
 function isKeyComplete(subject) {
   const n = subject.multiMark === 0 ? 1 : subject.multiMark;
-  return subject.answerKey.every(arr => arr.length === n);
+  return subject.answerKey.every(arr => arr && arr.length === n);
 }
 
 function getQuestionPoints(subject, q) {
@@ -345,7 +349,7 @@ function getQuestionPoints(subject, q) {
 
 function getTotalPossiblePoints(subject) {
   let total = 0;
-  for (let q = 1; q <= subject.questionCount; q++) {
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     if (subject.answerKey[q - 1] && subject.answerKey[q - 1].length > 0) {
       total += getQuestionPoints(subject, q);
     }
@@ -357,56 +361,75 @@ function getScoredQuestionCount(subject) {
   return subject.answerKey.filter(k => k && k.length > 0).length;
 }
 
-// ==================== TEMPLATE v4 (LANDSCAPE 4-COLUMN) ====================
-// Each answer sheet: 210mm × 148.5mm (landscape A5)
-// Printed 2-up on A4 portrait (2 sheets stacked)
+// ==================== TEMPLATE v5 ====================
+// Sheet: 210 × 148.5mm (landscape A5) - 2-up on A4 portrait
+// Layout:
+//   0-12mm: top margin + markers (6×6mm at corners, 5mm from edge)
+//   12-38mm: header box (logo + fields)
+//   39-51mm: column labels (3 rows × 5 labels × 4 cols)
+//   51-123mm: bubble area (72mm / 15 rows = 4.8mm/row)
+//   124-137mm: instructions
+//   137.5-143.5mm: bottom markers
+//   143.5-148.5mm: bottom margin
 const TEMPLATE = {
-  aspect: 210 / 148.5,  // ~1.414
+  aspect: 210 / 148.5,
   markers: {
-    // Marker centers relative to sheet
-    // Printed marker: 6×6mm at corners, center at 8mm from edge
-    TL: { x: 8 / 210, y: 8 / 148.5 },     // 0.038, 0.054
-    TR: { x: 202 / 210, y: 8 / 148.5 },   // 0.962, 0.054
-    BL: { x: 8 / 210, y: 140.5 / 148.5 }, // 0.038, 0.946
-    BR: { x: 202 / 210, y: 140.5 / 148.5 }, // 0.962, 0.946
+    TL: { x: 8 / 210, y: 8 / 148.5 },       // 0.0381, 0.0539
+    TR: { x: 202 / 210, y: 8 / 148.5 },     // 0.9619, 0.0539
+    BL: { x: 8 / 210, y: 140.5 / 148.5 },   // 0.0381, 0.9461
+    BR: { x: 202 / 210, y: 140.5 / 148.5 }, // 0.9619, 0.9461
   },
-  header: {
-    x0: 12 / 210, y0: 12 / 148.5,
-    x1: 198 / 210, y1: 38 / 148.5,
-  },
-  columnHeader: { y0: 40 / 148.5, y1: 50 / 148.5 },
   grid: {
     columns: 4,
-    area: { x0: 12 / 210, y0: 50 / 148.5, x1: 198 / 210, y1: 115 / 148.5 },
+    area: { x0: 12 / 210, y0: 51 / 148.5, x1: 198 / 210, y1: 123 / 148.5 },
     numberWidth: 6 / 210,
-    bubbleRadius: 1.75 / 210,
+    bubbleRadius: 2.0 / 210,
   },
-  subjective: { y0: 118 / 148.5, y1: 143 / 148.5 },
+  header: { x0: 12 / 210, y0: 12 / 148.5, x1: 198 / 210, y1: 38 / 148.5 },
+  colHeader: { y0: 39 / 148.5, y1: 51 / 148.5 },
+  instructions: { y0: 124 / 148.5, y1: 137 / 148.5 },
 };
 
-function getRowsPerColumn(questionCount) {
-  return Math.ceil(questionCount / TEMPLATE.grid.columns);
+function getRowsPerColumn() {
+  return Math.ceil(PAPER_QUESTION_COUNT / TEMPLATE.grid.columns);
 }
 
-function getBubbles(questionCount, choiceCount) {
+function getBubbles() {
   const { columns, area, numberWidth } = TEMPLATE.grid;
-  const rowsPerColumn = getRowsPerColumn(questionCount);
+  const rowsPerColumn = getRowsPerColumn();
   const colWidth = (area.x1 - area.x0) / columns;
   const rowHeight = (area.y1 - area.y0) / rowsPerColumn;
   const bubbles = [];
-  for (let q = 1; q <= questionCount; q++) {
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     const col = Math.floor((q - 1) / rowsPerColumn);
     const row = (q - 1) % rowsPerColumn;
     const colStart = area.x0 + col * colWidth;
     const rowY = area.y0 + (row + 0.5) * rowHeight;
     const bubblesStart = colStart + numberWidth + 0.005;
     const bubblesEnd = colStart + colWidth - 0.005;
-    const spacing = (bubblesEnd - bubblesStart) / choiceCount;
-    for (let c = 0; c < choiceCount; c++) {
+    const spacing = (bubblesEnd - bubblesStart) / PAPER_CHOICE_COUNT;
+    for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
       bubbles.push({ q, choice: c, x: bubblesStart + spacing * (c + 0.5), y: rowY });
     }
   }
   return bubbles;
+}
+
+function getColumnHeaders() {
+  const { columns, area, numberWidth } = TEMPLATE.grid;
+  const y = TEMPLATE.colHeader.y1 - 0.006;
+  const colWidth = (area.x1 - area.x0) / columns;
+  const headers = [];
+  for (let col = 0; col < columns; col++) {
+    const colStart = area.x0 + col * colWidth;
+    const bubblesStart = colStart + numberWidth + 0.005;
+    const bubblesEnd = colStart + colWidth - 0.005;
+    const spacing = (bubblesEnd - bubblesStart) / PAPER_CHOICE_COUNT;
+    for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
+      headers.push({ col, choice: c, x: bubblesStart + spacing * (c + 0.5), y });
+    }
+  }
+  return headers;
 }
 
 // ==================== MATH ====================
@@ -532,8 +555,6 @@ function detectMarkers(gray, w, h) {
 }
 
 function validateMarkers(markers) {
-  // Check that the 4 markers form roughly the right aspect ratio
-  // Reject if user photographed full A4 (both panels) - markers would span full page
   const tl = markers.TL, tr = markers.TR, bl = markers.BL, br = markers.BR;
   const topLen = Math.hypot(tr.x - tl.x, tr.y - tl.y);
   const botLen = Math.hypot(br.x - bl.x, br.y - bl.y);
@@ -541,11 +562,10 @@ function validateMarkers(markers) {
   const rightLen = Math.hypot(br.x - tr.x, br.y - tr.y);
   const avgW = (topLen + botLen) / 2;
   const avgH = (leftLen + rightLen) / 2;
-  if (avgH < 1) return true;  // sanity
+  if (avgH < 1) return true;
   const detectedAspect = avgW / avgH;
   const expectedAspect = (TEMPLATE.markers.TR.x - TEMPLATE.markers.TL.x) * TEMPLATE.aspect / (TEMPLATE.markers.BL.y - TEMPLATE.markers.TL.y);
   const ratio = detectedAspect / expectedAspect;
-  // Accept ratio in [0.55, 1.8] - reject if far off (likely 2 panels detected)
   return ratio > 0.55 && ratio < 1.8;
 }
 
@@ -567,11 +587,13 @@ function sampleBubble(gray, w, h, cx, cy, radius) {
   return 1 - (sum / count) / 255;
 }
 
-function pickChoices(values, multiMark) {
+function pickChoices(values, multiMark, choiceCount) {
   const n = multiMark === 0 ? 1 : multiMark;
-  if (values.length < n) return { choices: [], confidence: 0 };
+  // Only consider first choiceCount values (paper always has 5, but subject may be 4)
+  const validValues = values.slice(0, choiceCount);
+  if (validValues.length < n) return { choices: [], confidence: 0 };
   const threshold = multiMark === 0 ? 0.35 : 0.30;
-  const sorted = values.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
+  const sorted = validValues.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
   const nthVal = sorted[n - 1].v;
   if (nthVal < threshold) {
     return { choices: [], confidence: Math.min(0.4, (nthVal / threshold) * 0.4) };
@@ -601,12 +623,12 @@ function processOMR(imageData, subject) {
   ];
   const dst = [markers.TL, markers.TR, markers.BR, markers.BL];
   const H = computeHomography(src, dst);
-  const bubbles = getBubbles(subject.questionCount, subject.choiceCount);
+  const bubbles = getBubbles(); // always 60×5
   const sampleRadius = Math.max(3, TEMPLATE.grid.bubbleRadius * w * 0.75);
   const byQ = {};
   for (const b of bubbles) { if (!byQ[b.q]) byQ[b.q] = []; byQ[b.q].push(b); }
   const answers = [];
-  for (let q = 1; q <= subject.questionCount; q++) {
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     const qBubbles = byQ[q] || [];
     const values = [];
     const positions = [];
@@ -615,7 +637,7 @@ function processOMR(imageData, subject) {
       values.push(sampleBubble(gray, w, h, imgPos.x, imgPos.y, sampleRadius));
       positions.push({ x: imgPos.x, y: imgPos.y, choice: b.choice });
     }
-    const { choices, confidence } = pickChoices(values, subject.multiMark);
+    const { choices, confidence } = pickChoices(values, subject.multiMark, subject.choiceCount);
     answers.push({ q, choices, confidence, values, positions });
   }
   return { answers, markers };
@@ -644,7 +666,7 @@ function calculateScore(subject, answers) {
   let correct = 0, wrong = 0, blank = 0, scored = 0;
   let totalEarned = 0, totalPossible = 0;
   const details = [];
-  for (let q = 1; q <= subject.questionCount; q++) {
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     const a = answers.find(x => x.q === q);
     const choices = a ? a.choices : [];
     const key = subject.answerKey[q - 1] || [];
@@ -683,6 +705,7 @@ function generateAnnotatedCanvas() {
     const key = subject.answerKey[a.q - 1] || [];
     const student = a.choices || [];
     for (const pos of a.positions) {
+      if (pos.choice >= subject.choiceCount) continue;
       const isStudent = student.includes(pos.choice);
       const isKey = key.includes(pos.choice);
       let color = null;
@@ -762,7 +785,7 @@ async function processStreamFrame(video) {
   try {
     result = processOMR(imageData, s);
   } catch (e) {
-    return; // silently fail in stream mode
+    return;
   }
   const scored = calculateScore(s, result.answers);
   if (navigator.vibrate) navigator.vibrate(100);
@@ -851,9 +874,9 @@ function renderHome() {
     return `<div class="subject-card" onclick="openSubject('${s.id}')">
       <div class="name">${s.name || 'ไม่มีชื่อ'}</div>
       ${s.grade ? `<span class="grade">${s.grade}</span>` : ''}
-      <div class="meta">${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก${s.multiMark > 0 ? ` · ฝน ${s.multiMark} ตัวเลือก` : ''}</div>
+      <div class="meta">${s.multiMark > 0 ? `ฝนข้อละ ${s.multiMark} ตัวเลือก` : 'ฝนข้อละ 1 ตัวเลือก'} · เต็ม ${totalPts} คะแนน</div>
       <div class="progress ${complete ? '' : 'incomplete'}">
-        ${complete ? '✓ เฉลยครบแล้ว' : `⚠ เฉลยแล้ว ${answered}/${s.questionCount} ข้อ`} · เต็ม ${totalPts} คะแนน
+        ${answered === 0 ? '⚠ ยังไม่มีเฉลย' : (complete ? '✓ เฉลยครบแล้ว' : `⚠ เฉลยแล้ว ${answered} ข้อ`)}
       </div>
     </div>`;
   }).join('');
@@ -868,12 +891,12 @@ function renderHome() {
         : cards}
       <button class="menu-btn primary" onclick="createSubject()">
         <span class="icon">➕</span>
-        <div><span class="label">สร้างวิชาใหม่</span><span class="desc">กำหนดข้อสอบ เฉลย และการให้คะแนน</span></div>
+        <div><span class="label">สร้างวิชาใหม่</span><span class="desc">กำหนดชื่อ เฉลย และการให้คะแนน</span></div>
       </button>
       <button class="menu-btn" onclick="goSchoolSettings()">
         <span class="icon">🏫</span>
         <div><span class="label">ตั้งค่าโรงเรียน</span>
-        <span class="desc">${state.schoolLogo ? '✓ ตั้งโลโก้แล้ว' : 'อัปโหลดโลโก้โรงเรียน (แสดงบนกระดาษคำตอบ)'}</span></div>
+        <span class="desc">${state.schoolLogo ? '✓ ตั้งโลโก้แล้ว' : 'อัปโหลดโลโก้โรงเรียน'}</span></div>
       </button>
       <button class="menu-btn" onclick="goHistory()">
         <span class="icon">📊</span>
@@ -894,9 +917,7 @@ function renderSchoolSettings() {
       รองรับไฟล์ PNG/JPG — แนะนำขนาดสี่เหลี่ยมจัตุรัส (ไม่เกิน 500×500 px)
     </div>
     <div class="logo-preview">
-      ${state.schoolLogo
-        ? `<img src="${state.schoolLogo}" alt="logo">`
-        : `<div class="placeholder">🏫</div>`}
+      ${state.schoolLogo ? `<img src="${state.schoolLogo}" alt="logo">` : `<div class="placeholder">🏫</div>`}
     </div>
     <div class="stack">
       <label class="btn-primary" style="cursor:pointer;position:relative;">
@@ -917,7 +938,6 @@ function onLogoSelect(e) {
   }
   const reader = new FileReader();
   reader.onload = (ev) => {
-    // Resize to max 400px
     const img = new Image();
     img.onload = () => {
       const maxDim = 400;
@@ -946,8 +966,8 @@ function clearLogo() {
 function renderSubjectHome() {
   const s = getCurrentSubject();
   if (!s) return renderHome();
-  const complete = isKeyComplete(s);
   const answered = countAnsweredKey(s);
+  const complete = isKeyComplete(s);
   const totalPts = getTotalPossiblePoints(s);
   const canScan = answered > 0;
   return `<div class="screen">
@@ -957,13 +977,13 @@ function renderSubjectHome() {
     </header>
     <div class="review-summary">
       ${s.grade ? `ชั้น: ${s.grade} · ` : ''}
-      ${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก (${s.choiceLabels})
-      ${s.multiMark > 0 ? ` · ฝนข้อละ ${s.multiMark} ตัวเลือก` : ''}
-      · ข้อละ ${s.pointsPerQuestion} คะแนน
+      ${s.multiMark > 0 ? `ฝนข้อละ ${s.multiMark} ตัวเลือก` : 'ฝนข้อละ 1 ตัวเลือก'}
     </div>
-    ${complete
-      ? `<div class="info-box success">✓ เฉลยครบแล้ว — คะแนนเต็ม ${totalPts}</div>`
-      : `<div class="info-box"><strong>⚠ เฉลยไม่ครบ:</strong> ${answered}/${s.questionCount} ข้อ — ตรวจได้ คิดคะแนนเฉพาะข้อที่มีเฉลย (เต็ม ${totalPts})</div>`}
+    ${!canScan
+      ? `<div class="info-box"><strong>⚠ ยังไม่มีเฉลย:</strong> ไปที่ "ตั้งเฉลย" เพื่อเริ่มต้น</div>`
+      : complete
+        ? `<div class="info-box success">✓ เฉลยครบแล้ว (${answered}/60) — คะแนนเต็ม ${totalPts}</div>`
+        : `<div class="info-box"><strong>⚠ เฉลยไม่ครบ:</strong> ${answered}/60 ข้อ<br>ตรวจได้ — คิดคะแนนเฉพาะ ${answered} ข้อ (เต็ม ${totalPts})</div>`}
     <div class="stack">
       <button class="menu-btn primary" onclick="goCamera()" ${canScan ? '' : 'disabled'}>
         <span class="icon">📷</span>
@@ -977,16 +997,16 @@ function renderSubjectHome() {
       </button>
       <button class="menu-btn" onclick="goAnswerKey()">
         <span class="icon">📝</span>
-        <div><span class="label">ตั้งเฉลย</span><span class="desc">${answered}/${s.questionCount} ข้อ</span></div>
+        <div><span class="label">ตั้งเฉลย</span><span class="desc">${answered} ข้อ (จาก 60)</span></div>
       </button>
       <button class="menu-btn" onclick="goPrint()">
         <span class="icon">🖨️</span>
         <div><span class="label">พิมพ์กระดาษคำตอบ</span>
-        <span class="desc">2 แผ่น/หน้า A4 · 4 คอลัมน์ · มีโลโก้</span></div>
+        <span class="desc">2 แผ่น/หน้า A4 · 60 ข้อ · มีโลโก้</span></div>
       </button>
       <button class="menu-btn" onclick="editSubject('${s.id}')">
         <span class="icon">✏️</span>
-        <div><span class="label">แก้ไขวิชา</span><span class="desc">ชื่อ, จำนวนข้อ, การให้คะแนน</span></div>
+        <div><span class="label">แก้ไขวิชา</span><span class="desc">ชื่อ, ชั้น, โหมดฝน, คะแนนเริ่มต้น</span></div>
       </button>
       <button class="menu-btn" style="color:#dc2626" onclick="deleteSubject('${s.id}')">
         <span class="icon">🗑️</span>
@@ -1000,8 +1020,7 @@ function renderSubjectEdit() {
   const s = state.editingSubject;
   if (!s) return renderHome();
   const isNew = !state.subjects.find(x => x.id === s.id);
-  const labelOptions = getLabelOptionsForChoiceCount(s.choiceCount);
-  const maxMultiMark = s.choiceCount - 1;
+  const maxMultiMark = PAPER_CHOICE_COUNT - 1;
   const multiOptions = [
     { v: 0, label: 'ปกติ (ฝนข้อละ 1 ตัวเลือก)' },
     { v: 2, label: 'ฝนข้อละ 2 ตัวเลือก' },
@@ -1012,30 +1031,22 @@ function renderSubjectEdit() {
       <button class="back" onclick="cancelEditSubject()">← กลับ</button>
       <h1>${isNew ? 'สร้างวิชาใหม่' : 'แก้ไขวิชา'}</h1>
     </header>
+    <div class="info-box" style="background:#dbeafe;color:#1e40af;">
+      กระดาษคำตอบมี <strong>60 ข้อ · 5 ตัวเลือก</strong> ตายตัว<br>
+      ยึดจำนวนข้อที่คิดคะแนนตาม<strong>เฉลยที่ตั้ง</strong> (ข้อไหนไม่มีเฉลย = ไม่คิดคะแนน)
+    </div>
     <div class="form-field"><label>ชื่อวิชา *</label>
       <input type="text" id="f-name" value="${s.name.replace(/"/g, '&quot;')}" placeholder="เช่น คณิตศาสตร์"></div>
     <div class="form-field"><label>ระดับชั้น</label>
       <input type="text" id="f-grade" value="${s.grade.replace(/"/g, '&quot;')}" placeholder="เช่น ม.4/1"></div>
-    <div class="form-field"><label>จำนวนข้อ</label>
-      <select id="f-qcount">
-        ${[20, 30, 40, 50, 60].map(n => `<option value="${n}" ${s.questionCount === n ? 'selected' : ''}>${n} ข้อ</option>`).join('')}
-      </select></div>
-    <div class="form-field"><label>จำนวนตัวเลือก</label>
-      <select id="f-ccount" onchange="onEditChoiceCountChange()">
-        <option value="4" ${s.choiceCount === 4 ? 'selected' : ''}>4 ตัวเลือก</option>
-        <option value="5" ${s.choiceCount === 5 ? 'selected' : ''}>5 ตัวเลือก</option>
-      </select></div>
-    <div class="form-field"><label>รูปแบบป้ายตัวเลือก</label>
-      <select id="f-labels">
-        ${labelOptions.map(o => `<option value="${o.value}" ${s.choiceLabels === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
-      </select>
-      <div class="hint">ป้ายจะแสดงครบ 3 แบบบนกระดาษ (กขคงจ / ABCDE / 12345) เหมือน ZipGrade</div></div>
     <div class="form-field"><label>โหมดฝนคำตอบ</label>
       <select id="f-multi">
         ${multiOptions.map(o => `<option value="${o.v}" ${s.multiMark === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
-      </select></div>
+      </select>
+      <div class="hint">โหมดหลายตัวเลือก: ต้องฝนให้ตรงกับเฉลยทั้งหมด (ไม่มีคะแนนบางส่วน)</div></div>
     <div class="form-field"><label>คะแนนเริ่มต้นต่อข้อ</label>
-      <input type="number" id="f-points" value="${s.pointsPerQuestion}" min="0.25" max="100" step="0.25"></div>
+      <input type="number" id="f-points" value="${s.pointsPerQuestion}" min="0.25" max="100" step="0.25">
+      <div class="hint">แก้ไขรายข้อได้ที่หน้า "ตั้งเฉลย → ตั้งคะแนนรายข้อ"</div></div>
     <div class="stack">
       <button class="btn-primary" onclick="saveSubjectEdit()">💾 บันทึก</button>
       <button class="btn-secondary" onclick="cancelEditSubject()">ยกเลิก</button>
@@ -1058,7 +1069,7 @@ function renderCamera() {
         <div class="stream-counter" id="streamCounter">✓ ${state.streamProcessedCount} แผ่น</div>` : ''}
       <div class="guide-overlay"><div class="guide-text">
         ${isStream ? 'วางกระดาษ (ที่ตัดแล้ว) ในกรอบ<br>ระบบสแกนอัตโนมัติ'
-        : `วางกระดาษ (ที่ตัดแล้ว) ให้เห็นมุม 4 ด้าน<br>${s.questionCount} ข้อ`}
+        : 'วางกระดาษ (ที่ตัดแล้ว) ให้เห็นมุม 4 ด้าน'}
       </div></div>
     </div>
     ${isStream ? `
@@ -1071,7 +1082,7 @@ function renderCamera() {
       <div class="stack">
         <div class="info-box" style="background:#dbeafe;color:#1e40af;">
           <strong>📋 คำแนะนำ:</strong> ตัดกระดาษตามเส้นประกลางหน้าก่อนสแกน<br>
-          (แต่ละแผ่นมีขนาด 210×148.5 มม.)
+          (แต่ละแผ่น 210×148.5 มม.)
         </div>
         <button class="btn-primary" onclick="capturePhoto()">📸 ถ่ายภาพ</button>
         <label class="btn-secondary" style="cursor:pointer;position:relative;">
@@ -1138,7 +1149,7 @@ function renderReview() {
     </header>
     <div class="review-summary">
       ข้อ confidence ต่ำ = สีเหลือง · ข้อที่ไม่มีเฉลย = จาง<br>
-      ${s.multiMark > 0 ? '<strong>โหมดหลายตัวเลือก:</strong> แตะเพื่อเลือก/ยกเลิกทีละตัว' : 'แตะเพื่อวนตัวเลือก: A→B→C→...→ว่าง'}
+      ${s.multiMark > 0 ? '<strong>โหมดหลายตัวเลือก:</strong> แตะเพื่อเลือก/ยกเลิกทีละตัว' : 'แตะเพื่อวนตัวเลือก'}
     </div>
     <div class="answer-grid">${grid}</div>
     <div class="stack">
@@ -1182,7 +1193,7 @@ function renderResult() {
         <div class="stat correct">✓ ${correct} ถูก</div>
         <div class="stat wrong">✗ ${wrong} ผิด</div>
         <div class="stat blank">◯ ${blank} ไม่ตอบ</div>
-        ${scored < s.questionCount ? `<div class="stat no-key">— ${s.questionCount - scored} ไม่คิดคะแนน</div>` : ''}
+        ${scored < PAPER_QUESTION_COUNT ? `<div class="stat no-key">— ${PAPER_QUESTION_COUNT - scored} ไม่คิดคะแนน</div>` : ''}
       </div>
       <div style="font-size:12px;color:#6b7280;margin-top:8px;">คิดคะแนนจาก ${scored} ข้อที่มีเฉลย</div>
     </div>
@@ -1219,7 +1230,7 @@ function renderAnswerKey() {
   const answered = countAnsweredKey(s);
   const totalPts = getTotalPossiblePoints(s);
   let cells = '';
-  for (let q = 1; q <= s.questionCount; q++) {
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     const arr = key[q - 1] || [];
     const display = formatChoicesForDisplay(arr, s.choiceLabels);
     const isCustom = s.questionPoints[q - 1] != null;
@@ -1236,7 +1247,7 @@ function renderAnswerKey() {
       <h1>ตั้งเฉลย</h1>
     </header>
     <div class="key-info">
-      <strong>ตั้งแล้ว ${answered}/${s.questionCount} ข้อ</strong> · คะแนนรวม ${totalPts}<br>
+      <strong>ตั้งแล้ว ${answered}/60 ข้อ</strong> · คะแนนรวม ${totalPts}<br>
       ${s.multiMark === 0 ? 'แตะเพื่อวนตัวเลือก' : `โหมดหลายตัวเลือก: แตะเพื่อเลือก/ยกเลิก (${s.multiMark} ตัวเลือก)`}
     </div>
     <div class="key-grid">${cells}</div>
@@ -1255,7 +1266,7 @@ function renderPointsEditor() {
   const totalPts = getTotalPossiblePoints(s);
   const scored = getScoredQuestionCount(s);
   let rows = '';
-  for (let q = 1; q <= s.questionCount; q++) {
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
     const pts = getQuestionPoints(s, q);
     const isCustom = s.questionPoints[q - 1] != null;
     const hasKey = s.answerKey[q - 1] && s.answerKey[q - 1].length > 0;
@@ -1342,13 +1353,13 @@ function renderPrint() {
     </header>
     <div class="info-box">
       <strong>⚠ สำคัญ:</strong> พิมพ์ที่ <strong>100% (Actual size)</strong> และเปิด <strong>Background graphics</strong><br>
-      <strong>📐 รูปแบบ:</strong> A4 portrait · 2 แผ่นต่อหน้า (ตัดตามเส้นประ)<br>
-      <strong>📋 องค์ประกอบ:</strong> โลโก้โรงเรียน · ช่อง ชื่อ/สกุล/ชั้น/วิชา/ชุด · 4 คอลัมน์ · ป้าย 3 แบบ · อัตนัย 10 ข้อ
+      <strong>📐 รูปแบบ:</strong> A4 portrait · <strong>2 แผ่น/หน้า</strong> (ตัดตามเส้นประ)<br>
+      <strong>📋 องค์ประกอบ:</strong> โลโก้ · ช่อง ชื่อ/สกุล/ชั้น/วิชา/ชุด · 60 ข้อ · 4 คอลัมน์ · ป้าย 3 แถว · คำแนะนำท้าย
     </div>
     ${!state.schoolLogo ? `<div class="info-box" style="background:#dbeafe;color:#1e40af;">
       💡 ยังไม่ได้อัปโหลดโลโก้โรงเรียน — ไปที่ <strong>หน้าหลัก → ตั้งค่าโรงเรียน</strong></div>` : ''}
     <div class="review-summary">
-      ${s.questionCount} ข้อ · ${s.choiceCount} ตัวเลือก · ${Math.ceil(s.questionCount / 4)} แถว/คอลัมน์ · 4 คอลัมน์
+      <strong>60 ข้อ</strong> (ตายตัว) · 5 ตัวเลือก · 15 แถว/คอลัมน์ · 4 คอลัมน์ · 2 แผ่น/หน้า A4
     </div>
     <div class="stack">
       <button class="btn-primary" onclick="openPrintTemplate()">🖨️ เปิดหน้าพิมพ์</button>
@@ -1373,44 +1384,30 @@ function editSubject(id) {
   render();
 }
 
-function onEditChoiceCountChange() {
-  const cc = +document.getElementById('f-ccount').value;
-  const labelSelect = document.getElementById('f-labels');
-  labelSelect.innerHTML = getLabelOptionsForChoiceCount(cc).map(o => `<option value="${o.value}">${o.label}</option>`).join('');
-  const multiSelect = document.getElementById('f-multi');
-  const cur = +multiSelect.value;
-  const maxMM = cc - 1;
-  const mmOptions = [
-    { v: 0, label: 'ปกติ (ฝนข้อละ 1 ตัวเลือก)' },
-    { v: 2, label: 'ฝนข้อละ 2 ตัวเลือก' },
-    { v: 3, label: 'ฝนข้อละ 3 ตัวเลือก' },
-  ].filter(o => o.v === 0 || o.v <= maxMM);
-  multiSelect.innerHTML = mmOptions.map(o => `<option value="${o.v}" ${cur === o.v ? 'selected' : ''}>${o.label}</option>`).join('');
-  if (cur > maxMM) multiSelect.value = '0';
-}
-
 function saveSubjectEdit() {
   const s = state.editingSubject;
   const name = document.getElementById('f-name').value.trim();
   if (!name) { alert('กรุณาใส่ชื่อวิชา'); return; }
   const grade = document.getElementById('f-grade').value.trim();
-  const questionCount = +document.getElementById('f-qcount').value;
-  const choiceCount = +document.getElementById('f-ccount').value;
-  const choiceLabels = document.getElementById('f-labels').value;
   const multiMark = +document.getElementById('f-multi').value;
   const pointsPerQuestion = +document.getElementById('f-points').value;
   if (!(pointsPerQuestion > 0)) { alert('คะแนนต่อข้อต้องมากกว่า 0'); return; }
 
-  s.name = name; s.grade = grade; s.questionCount = questionCount;
-  s.choiceCount = choiceCount; s.choiceLabels = choiceLabels;
-  s.multiMark = multiMark; s.pointsPerQuestion = pointsPerQuestion;
-  s.answerKey = resizeKey(s.answerKey || [], questionCount);
-  s.answerKey = cleanKey(s.answerKey, choiceCount);
+  s.name = name;
+  s.grade = grade;
+  s.multiMark = multiMark;
+  s.pointsPerQuestion = pointsPerQuestion;
+  // Ensure fixed v5 fields
+  s.questionCount = PAPER_QUESTION_COUNT;
+  s.choiceCount = PAPER_CHOICE_COUNT;
+  if (!s.choiceLabels) s.choiceLabels = 'A-E';
+  s.answerKey = resizeKey(s.answerKey || [], PAPER_QUESTION_COUNT);
+  s.answerKey = cleanKey(s.answerKey, PAPER_CHOICE_COUNT);
   s.answerKey = trimKeyToMultiMark(s.answerKey, multiMark);
 
-  const newQP = new Array(questionCount).fill(null);
+  const newQP = new Array(PAPER_QUESTION_COUNT).fill(null);
   const oldQP = s.questionPoints || [];
-  for (let i = 0; i < Math.min(oldQP.length, questionCount); i++) newQP[i] = oldQP[i];
+  for (let i = 0; i < Math.min(oldQP.length, PAPER_QUESTION_COUNT); i++) newQP[i] = oldQP[i];
   s.questionPoints = newQP;
 
   const existingIdx = state.subjects.findIndex(x => x.id === s.id);
@@ -1577,7 +1574,7 @@ async function processKeyPhoto(img) {
     }
     saveState();
     stopCamera();
-    alert(`สแกนเฉลยสำเร็จ — ${filled}/${s.questionCount} ข้อ`);
+    alert(`สแกนเฉลยสำเร็จ — ${filled}/${PAPER_QUESTION_COUNT} ข้อ`);
     state.screen = 'answerKey';
     render();
   } catch (e) {
@@ -1596,7 +1593,7 @@ function editAnswer(q) {
     const cur = a.choices.length > 0 ? a.choices[0] : null;
     let next;
     if (cur === null) next = [0];
-    else if (cur === s.choiceCount - 1) next = [];
+    else if (cur === PAPER_CHOICE_COUNT - 1) next = [];
     else next = [cur + 1];
     a.choices = next; a.confidence = 1; render();
   } else {
@@ -1620,7 +1617,7 @@ function editKeyQuestion(q) {
   if (s.multiMark === 0) {
     let next;
     if (cur.length === 0) next = [0];
-    else if (cur[0] === s.choiceCount - 1) next = [];
+    else if (cur[0] === PAPER_CHOICE_COUNT - 1) next = [];
     else next = [cur[0] + 1];
     s.answerKey[q - 1] = next; saveState(); render();
   } else {
@@ -1635,18 +1632,18 @@ function saveAnswerKeyAndGo() {
   const s = getCurrentSubject();
   const answered = countAnsweredKey(s);
   if (answered === 0) { alert('ยังไม่มีเฉลยเลย'); return; }
-  if (answered < s.questionCount) {
-    if (!confirm(`ยังตั้งเฉลยไม่ครบ (${answered}/${s.questionCount} ข้อ)\n\nถ้าบันทึกตอนนี้:\n• ตรวจได้เลย\n• คิดคะแนนเฉพาะ ${answered} ข้อ\n• คะแนนเต็ม = ${getTotalPossiblePoints(s)}\n\nบันทึกเลยหรือไม่?`)) return;
+  if (answered < PAPER_QUESTION_COUNT) {
+    if (!confirm(`ยังตั้งเฉลยไม่ครบ (${answered}/60 ข้อ)\n\nถ้าบันทึกตอนนี้:\n• ตรวจได้เลย\n• คิดคะแนนเฉพาะ ${answered} ข้อ\n• คะแนนเต็ม = ${getTotalPossiblePoints(s)}\n\nบันทึกเลยหรือไม่?`)) return;
   }
   saveState();
-  alert(`บันทึกเฉลยแล้ว (${answered}/${s.questionCount} ข้อ)`);
+  alert(`บันทึกเฉลยแล้ว (${answered}/60 ข้อ)`);
   goSubjectHome();
 }
 
 function clearAllKeys() {
   const s = getCurrentSubject();
   if (!confirm('ล้างเฉลยทั้งหมด?')) return;
-  s.answerKey = initAnswerKey(s.questionCount);
+  s.answerKey = initAnswerKey(PAPER_QUESTION_COUNT);
   saveState(); render();
 }
 
@@ -1669,7 +1666,7 @@ function clearQuestionPoints(q) {
 function resetAllPoints() {
   const s = getCurrentSubject();
   if (!confirm(`ใช้ค่าปริยาย (${s.pointsPerQuestion}) กับทุกข้อ?`)) return;
-  s.questionPoints = new Array(s.questionCount).fill(null);
+  s.questionPoints = new Array(PAPER_QUESTION_COUNT).fill(null);
   saveState(); render();
 }
 
@@ -1679,7 +1676,7 @@ function showMultiSelectModal(q, currentChoices, subject, onSave) {
   let html = `<h3>ข้อ ${q}</h3>`;
   html += `<p>เลือกคำตอบที่ถูก (${subject.multiMark} ตัวเลือก) — กดเพื่อเลือก/ยกเลิก</p>`;
   html += `<div class="modal-choices">`;
-  for (let c = 0; c < subject.choiceCount; c++) {
+  for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
     const label = getChoiceLabel(c, subject.choiceLabels);
     html += `<button class="modal-choice ${selected.has(c) ? 'selected' : ''}" data-choice="${c}">${label}</button>`;
   }
@@ -1754,7 +1751,7 @@ function downloadAnnotatedImage() {
   }, 'image/png');
 }
 
-// ==================== PRINT (v4: 2-up A4 portrait, landscape A5 panels) ====================
+// ==================== PRINT (v5) ====================
 function openPrintTemplate() {
   const s = getCurrentSubject();
   const html = generatePrintTemplate(s);
@@ -1808,8 +1805,6 @@ body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, s
 .field-row { position: absolute; display: flex; align-items: flex-end; font-size: 3.2mm; }
 .field-label { white-space: nowrap; margin-right: 1.5mm; }
 .field-line { border-bottom: 0.3mm solid black; height: 4mm; margin-right: 3mm; }
-.col-header-row { position: absolute; font-size: 2.2mm; font-weight: bold; text-align: center; color: #333; }
-.col-header-bg { position: absolute; background: #e5e7eb; }
 .col-header-cell {
   position: absolute; font-size: 2.2mm; font-weight: bold;
   text-align: center; display: flex; align-items: center; justify-content: center;
@@ -1820,12 +1815,9 @@ body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, s
   position: absolute; border: 0.3mm solid black; border-radius: 50%;
   background: white;
 }
-.subj-label { position: absolute; font-size: 3mm; font-weight: bold; }
-.subj-line { position: absolute; border-bottom: 0.3mm solid black; height: 4mm; }
-.subj-num { position: absolute; font-size: 2.8mm; font-weight: bold; }
-.title-top {
-  position: absolute; font-size: 3.5mm; font-weight: bold;
-  text-align: center; left: 0; right: 0;
+.instructions {
+  position: absolute;
+  font-size: 2mm; line-height: 1.35; color: #333;
 }
 @media print {
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1845,122 +1837,115 @@ body { margin: 0; padding: 0; font-family: 'Sarabun', 'Noto Sans Thai', Arial, s
 }
 
 function renderSheetHTML(subject, offsetTop) {
-  const { questionCount, choiceCount } = subject;
-  const bubbles = getBubbles(questionCount, choiceCount);
-  const rowsPerColumn = getRowsPerColumn(questionCount);
   const W = 210, H = 148.5;
   const offsetY = offsetTop;
 
-  // Markers (4 corners, 6×6mm, 5mm from edge)
+  // Markers: 6×6mm at corners, 5mm from edge (center at 8mm)
   const markerSize = 6;
-  const markerMargin = 5;
-  const markersHtml = [
-    [markerMargin, markerMargin],
-    [W - markerMargin - markerSize, markerMargin],
-    [markerMargin, H - markerMargin - markerSize],
-    [W - markerMargin - markerSize, H - markerMargin - markerSize],
-  ].map(([x, y]) =>
+  const markers = [
+    [5, 5], [W - 5 - markerSize, 5],
+    [5, H - 5 - markerSize], [W - 5 - markerSize, H - 5 - markerSize],
+  ];
+  const markersHtml = markers.map(([x, y]) =>
     `<div class="marker" style="left:${x}mm;top:${y + offsetY}mm;width:${markerSize}mm;height:${markerSize}mm;"></div>`
   ).join('');
 
   // Header box: x=12..198, y=12..38
   const hx = 12, hy = 12, hw = 186, hh = 26;
-  let headerHtml = `
-    <div class="header-box" style="left:${hx}mm;top:${hy + offsetY}mm;width:${hw}mm;height:${hh}mm;"></div>
-  `;
-  // Logo area (circle, left side of header)
+  let headerHtml = `<div class="header-box" style="left:${hx}mm;top:${hy + offsetY}mm;width:${hw}mm;height:${hh}mm;"></div>`;
+
+  // Logo: circle 22×22mm at (14, 14)
   const logoSize = 22;
-  const logoX = hx + 2, logoY = hy + 2;
+  const logoX = 14, logoY = 14;
   if (state.schoolLogo) {
     headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY + offsetY}mm;width:${logoSize}mm;height:${logoSize}mm;"><img src="${state.schoolLogo}" alt=""></div>`;
   } else {
     headerHtml += `<div class="logo-area" style="left:${logoX}mm;top:${logoY + offsetY}mm;width:${logoSize}mm;height:${logoSize}mm;"><div class="logo-placeholder">LOGO</div></div>`;
   }
-  // Info fields
-  const fieldX = logoX + logoSize + 2;
-  const fieldW = hx + hw - fieldX - 2;
-  // Row 1: ชื่อ/Name · ชื่อสกุล/Surname
-  const row1Y = hy + 3;
-  const nameW = Math.round(fieldW * 0.35);
-  const surnameW = Math.round(fieldW * 0.55);
-  headerHtml += `<div class="field-row" style="left:${fieldX}mm;top:${row1Y + offsetY}mm;">
-    <span class="field-label">ชื่อ/Name</span><span class="field-line" style="width:${nameW}mm;"></span>
-    <span class="field-label">ชื่อสกุล/Surname</span><span class="field-line" style="width:${surnameW}mm;"></span>
+
+  // Fields (2 rows)
+  // Row 1: ชื่อ/Name · ชื่อสกุล/Surname (y=15)
+  // Row 2: ชั้น/Class · วิชา/Subject · ชุด/Set (y=26)
+  headerHtml += `<div class="field-row" style="left:38mm;top:${15 + offsetY}mm;">
+    <span class="field-label">ชื่อ/Name</span><span class="field-line" style="width:38mm;"></span>
+    <span class="field-label">ชื่อสกุล/Surname</span><span class="field-line" style="width:84mm;"></span>
   </div>`;
-  // Row 2: ชั้น/Class · วิชา/Subject · ชุด/Set
-  const row2Y = hy + 15;
-  const classW = Math.round(fieldW * 0.20);
-  const subjectW = Math.round(fieldW * 0.40);
-  const setW = Math.round(fieldW * 0.15);
-  headerHtml += `<div class="field-row" style="left:${fieldX}mm;top:${row2Y + offsetY}mm;">
-    <span class="field-label">ชั้น/Class</span><span class="field-line" style="width:${classW}mm;"></span>
-    <span class="field-label">วิชา/Subject</span><span class="field-line" style="width:${subjectW}mm;"></span>
-    <span class="field-label">ชุด/Set</span><span class="field-line" style="width:${setW}mm;"></span>
+  headerHtml += `<div class="field-row" style="left:38mm;top:${26 + offsetY}mm;">
+    <span class="field-label">ชั้น/Class</span><span class="field-line" style="width:26mm;"></span>
+    <span class="field-label">วิชา/Subject</span><span class="field-line" style="width:54mm;"></span>
+    <span class="field-label">ชุด/Set</span><span class="field-line" style="width:16mm;"></span>
   </div>`;
 
-  // Column headers: 3 rows of labels per column
-  const grid = TEMPLATE.grid;
-  const colWidth = (grid.area.x1 - grid.area.x0) * W / grid.columns;
-  const colStartAbs = grid.area.x0 * W;
-  const colHeaderTop = 40;  // mm from top of sheet
-  const colHeaderRowH = 3.2;
+  // Column headers: 3 rows × 5 labels × 4 columns (y=39-51mm)
   const labels3 = [
     ['ก', 'ข', 'ค', 'ง', 'จ'],
     ['A', 'B', 'C', 'D', 'E'],
     ['1', '2', '3', '4', '5'],
   ];
+  const grid = TEMPLATE.grid;
+  const colWidthMM = (grid.area.x1 - grid.area.x0) * W / grid.columns;  // 46.5mm
+  const colStartAbsMM = grid.area.x0 * W;  // 12mm
+  const colHeaderTopMM = 39;
+  const colHeaderRowHMM = 4;
+  const numberWidthMM = grid.numberWidth * W;  // 6mm
   let colHeaderHtml = '';
   for (let col = 0; col < grid.columns; col++) {
-    const colStart = colStartAbs + col * colWidth;
-    const bubblesStart = colStart + grid.numberWidth * W + 0.5;
-    const bubblesEnd = colStart + colWidth - 0.5;
-    const spacing = (bubblesEnd - bubblesStart) / choiceCount;
+    const colStart = colStartAbsMM + col * colWidthMM;
+    const bubblesStart = colStart + numberWidthMM + 0.5;
+    const bubblesEnd = colStart + colWidthMM - 0.5;
+    const spacing = (bubblesEnd - bubblesStart) / PAPER_CHOICE_COUNT;
     for (let row = 0; row < 3; row++) {
-      const rowY = colHeaderTop + row * colHeaderRowH;
-      for (let c = 0; c < choiceCount; c++) {
+      const rowY = colHeaderTopMM + row * colHeaderRowHMM;
+      for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
         const cx = bubblesStart + spacing * (c + 0.5);
         const cellW = spacing * 0.85;
-        const cellH = colHeaderRowH * 0.9;
-        const label = labels3[row][c] || String(c + 1);
+        const cellH = colHeaderRowHMM * 0.85;
+        const label = labels3[row][c];
         colHeaderHtml += `<div class="col-header-cell" style="left:${cx - cellW / 2}mm;top:${rowY + offsetY}mm;width:${cellW}mm;height:${cellH}mm;">${label}</div>`;
       }
     }
   }
 
-  // Bubbles + question numbers
+  // Bubbles + question numbers (60 questions, 5 bubbles each)
   let bubblesHtml = '';
-  const bubbleR = grid.bubbleRadius * W;
-  const bubbleDiam = bubbleR * 2;
-  const byQ = {};
-  for (const b of bubbles) { if (!byQ[b.q]) byQ[b.q] = []; byQ[b.q].push(b); }
-  for (const q in byQ) {
-    const firstB = byQ[q][0];
-    bubblesHtml += `<div class="qnum" style="left:${firstB.x * W - 8}mm;top:${firstB.y * H - 1.5 + offsetY}mm;width:6mm;">${q}.</div>`;
-    for (const b of byQ[q]) {
-      bubblesHtml += `<div class="bubble" style="left:${b.x * W - bubbleR}mm;top:${b.y * H - bubbleR + offsetY}mm;width:${bubbleDiam}mm;height:${bubbleDiam}mm;"></div>`;
+  const bubbleRMM = grid.bubbleRadius * W;  // 2mm
+  const bubbleDiamMM = bubbleRMM * 2;  // 4mm
+  const rowsPerCol = 15;
+  const rowHeightMM = (grid.area.y1 - grid.area.y0) * H / rowsPerCol;  // 4.8mm
+  const bubbleAreaY0MM = grid.area.y0 * H;  // 51mm
+  for (let q = 1; q <= PAPER_QUESTION_COUNT; q++) {
+    const col = Math.floor((q - 1) / rowsPerCol);
+    const row = (q - 1) % rowsPerCol;
+    const colStart = colStartAbsMM + col * colWidthMM;
+    const rowY = bubbleAreaY0MM + (row + 0.5) * rowHeightMM;
+    // Question number
+    bubblesHtml += `<div class="qnum" style="left:${colStart}mm;top:${rowY - 1.5 + offsetY}mm;width:5mm;">${q}.</div>`;
+    // Bubbles
+    const bubblesStart = colStart + numberWidthMM + 0.5;
+    const bubblesEnd = colStart + colWidthMM - 0.5;
+    const spacing = (bubblesEnd - bubblesStart) / PAPER_CHOICE_COUNT;
+    for (let c = 0; c < PAPER_CHOICE_COUNT; c++) {
+      const cx = bubblesStart + spacing * (c + 0.5);
+      bubblesHtml += `<div class="bubble" style="left:${cx - bubbleRMM}mm;top:${rowY - bubbleRMM + offsetY}mm;width:${bubbleDiamMM}mm;height:${bubbleDiamMM}mm;"></div>`;
     }
   }
 
-  // Subjective section: 10 lines, 2 columns (1-5, 6-10)
-  let subjHtml = '';
-  const subjY0 = 120;
-  const subjLineH = 4.2;
-  for (let i = 0; i < 5; i++) {
-    const y = subjY0 + i * subjLineH;
-    // Left column (1-5)
-    subjHtml += `<div class="subj-num" style="left:14mm;top:${y + offsetY}mm;">${i + 1}.</div>`;
-    subjHtml += `<div class="subj-line" style="left:18mm;top:${y + offsetY}mm;width:80mm;"></div>`;
-    // Right column (6-10)
-    subjHtml += `<div class="subj-num" style="left:110mm;top:${y + offsetY}mm;">${i + 6}.</div>`;
-    subjHtml += `<div class="subj-line" style="left:114mm;top:${y + offsetY}mm;width:80mm;"></div>`;
-  }
+  // Instructions (y=124-137mm)
+  const instructionsHtml = `
+    <div class="instructions" style="left:14mm;top:${124 + offsetY}mm;width:182mm;">
+      <div><b>คำแนะนำ:</b></div>
+      <div>• ใช้ดินสอหรือปากการะบายให้เต็มวง</div>
+      <div>• ถ้าต้องการแก้ไขให้ลบให้สะอาดก่อนจึงระบายวงใหม่</div>
+      <div>• ห้ามขีดเขียนสิ่งอื่นใดนอกจากที่ระบุ</div>
+    </div>
+  `;
 
   return `<div class="sheet" style="top:${offsetY}mm;">
     ${markersHtml}
     ${headerHtml}
     ${colHeaderHtml}
     ${bubblesHtml}
-    ${subjHtml}
+    ${instructionsHtml}
   </div>`;
 }
 
